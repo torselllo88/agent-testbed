@@ -665,3 +665,23 @@ Implemented:
   already. A stop is `PilotStopped` (exit 3) after the pair's record and
   logs are written; the series never continues by itself.
 - RUNBOOK §10: the pilot command, for after the freeze.
+
+## 2026-11-30 — `pilot -- freeze`: the freeze record in one step
+
+- `freeze.ts`: collects `/api/version`, the digest from `/api/tags`,
+  `/api/show` (compared with `model/show.json` and `model/record.json`),
+  the hardware (host; GPUs, driver and memory from nvidia-smi; CUDA from its
+  listing), the detector's version with the digests of its prompt and
+  schema, and the hash of every bundle file as it will be after the config
+  is written. Dry run by default; `--write` sets `frozen: true`,
+  `config_version` (the current one without `-draft`, or `--config-version`),
+  `freeze_record`, `hardware_record`, `detector.version`, `frozen_profile`
+  and the profile's `prompt_count_rule` in `pilot_config.yaml`, recomputes
+  `MANIFEST.sha256`, writes `model/freeze.json` (the record proper, outside
+  the manifest it lists) and refreshes `model/record.json` so the pair
+  runner judges snapshots against the frozen build.
+- Refused: a profile without a measured counting rule; a served model that
+  differs from the record (version, digest, show).
+- Tested on a scratch copy of the bundle: dry run touches nothing; the
+  write leaves a manifest that verifies and no FILL_AT_FREEZE behind.
+- Still the author's act: RUNBOOK §11.

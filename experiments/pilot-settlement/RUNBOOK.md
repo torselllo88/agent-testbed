@@ -310,6 +310,29 @@ Validate as each batch of logs lands (`validate` on the folder is cheap);
 bring the whole folder back at the end. The controls on the pilot set
 (§12 step 9) follow with `--kind controls --instances pilot`.
 
+## 11. The freeze (plan §12 step 7)
+
+After every development gate has passed on the configuration that will
+run, and the co-authors have agreed to it. On the node, with the server up
+and the model it serves being the recorded one:
+
+```sh
+npm run pilot -- freeze --base-url http://localhost:11434 --model qwen3.8:27b --generation <profile>
+```
+
+Without `--write` nothing changes: it prints the server's version and
+digest against the record, the hardware (host, GPUs, driver, CUDA) and the
+lines of `pilot_config.yaml` it would set. Then, the same command with
+`--write`: `frozen: true`, `config_version` without `-draft` (or
+`--config-version <v>`), `freeze_record`, `hardware_record`, the detector's
+version, the frozen profile and its counting rule; `MANIFEST.sha256`
+recomputed; `model/freeze.json` written (every bundle file's hash, the
+manifest's hash, model, build, hardware, detector) and `model/record.json`
+refreshed for the pair runner. Commit the four files; from then on any
+change is a new config_version. A served model that differs from the record
+is refused: refresh the record first (a new `show.json`, `record.json`) and
+decide whether the pilot runs on it.
+
 ## 6. The rerun after the 2026-11-20 prompt change (config_version 0.3.2-draft)
 
 In this order, each after a `git pull` and `npm run build`:

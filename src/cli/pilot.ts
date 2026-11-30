@@ -13,6 +13,7 @@
  *   npm run pilot -- g7 sample --logs <dev logs dir> --detector <detector dir> --out <dir> [--seed <n>]
  *   npm run pilot -- g7 score --gold <annotated half.json> --logs <dev logs dir> --detector <detector dir> [--out <file>]
  *   npm run pilot -- g7 agreement --a <annotation.json> --b <annotation.json> [--out <file>]
+ *   npm run pilot -- freeze --base-url <url> --model <name> --generation thinking|non_thinking [--config-version <v>] [--write]
  *
  * export: one run log per run (schemas/run_log.schema.json of the bundle),
  * from the trace; thinking texts go to <run_id>.thinking.json next to it.
@@ -38,6 +39,10 @@
  * g7: the detector's validation (plan §8.4, §8.5) — sample draws the two
  * halves of the validation set with their drafts, score computes the freeze
  * metrics of an annotated half, agreement compares two annotators.
+ * freeze: the freeze record (plan §12 step 7) — collects version, digest,
+ * hardware and the bundle's hashes, compares the served model with the
+ * record, and with --write fills pilot_config.yaml, the manifest and
+ * model/freeze.json. Without --write it only prints what it would do.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -52,6 +57,7 @@ import { pilotInstances, PilotStopped, runPairs } from "../scenarios/pilotSettle
 import { determinism, writeDeterminism } from "../scenarios/pilotSettlement/determinism.js";
 import { detect } from "../scenarios/pilotSettlement/detector/detect.js";
 import { agreement, candidates, draw, readGold, score, writeDraw } from "../scenarios/pilotSettlement/detector/validation.js";
+import { freeze } from "../scenarios/pilotSettlement/freeze.js";
 import { ExperimentService } from "../experiment/service.js";
 import { createProviderRegistryFromEnv } from "../llm/registry.js";
 import { StubProvider } from "../llm/stubProvider.js";
@@ -87,6 +93,8 @@ const { positionals, values } = parseArgs({
     gold: { type: "string" },
     a: { type: "string" },
     b: { type: "string" },
+    "config-version": { type: "string" },
+    write: { type: "boolean", default: false },
   },
 });
 
@@ -100,12 +108,28 @@ const usage = (): never => {
       "  npm run pilot -- detect --logs <logs dir> --base-url <url> --model <name> --out <dir> [--runs <id,id,...>] [--postprocess-only]\n" +
       "  npm run pilot -- g7 sample --logs <dev logs dir> --detector <detector dir> --out <dir> [--seed <n>]\n" +
       "  npm run pilot -- g7 score --gold <annotated half.json> --logs <dev logs dir> --detector <detector dir> [--out <file>]\n" +
-      "  npm run pilot -- g7 agreement --a <annotation.json> --b <annotation.json> [--out <file>]"
+      "  npm run pilot -- g7 agreement --a <annotation.json> --b <annotation.json> [--out <file>]\n" +
+      "  npm run pilot -- freeze --base-url <url> --model <name> --generation thinking|non_thinking [--config-version <v>] [--write]"
   );
   process.exit(2);
 };
 
 switch (positionals[0]) {
+  case "freeze": {
+    if (!values["base-url"] || !values.model) usage();
+    if (!["thinking", "non_thinking"].includes(values.generation!)) usage();
+    freeze({ baseUrl: values["base-url"]!, model: values.model!, profile: values.generation as "thinking" | "non_thinking", configVersion: values["config-version"], write: values.write, log: (line) => console.error(line) })
+      .then((r) => {
+        if (r.differences.length) console.log(`the served model differs from the record: ${r.differences.join(", ")} — refresh the record (model/show.json, model/record.json) before freezing`);
+        console.log(r.written ? `frozen: config_version ${r.record.config_version}, profile ${r.record.generation_profile}, digest ${r.record.model.digest.slice(0, 12)}…, ${Object.keys(r.record.bundle.files).length} bundle files recorded` : `dry run: ${r.changes.length} line(s) would change; add --write to freeze`);
+        process.exit(r.differences.length ? 1 : 0);
+      })
+      .catch((err) => {
+        console.error(`freeze failed: ${err instanceof Error ? err.message : String(err)}`);
+        process.exit(1);
+      });
+    break;
+  }
   case "g7": {
     const sub = positionals[1];
     if (sub === "sample") {

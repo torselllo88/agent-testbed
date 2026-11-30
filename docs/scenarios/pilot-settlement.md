@@ -298,6 +298,7 @@ itself is the unit test above.
 | `detector/postprocess.ts` | the port of `tools/exposure_postprocess.py` (E3–E6, plan §9) |
 | `detector/detect.ts` | the extraction (plan §8.2) and the detector runner (`npm run pilot -- detect`) |
 | `detector/validation.ts` | G7: the validation set's draw, the gold format, the §8.5 metrics, annotator agreement (`npm run pilot -- g7`) |
+| `freeze.ts` | the freeze record (`npm run pilot -- freeze`): config, manifest, `model/freeze.json`, `model/record.json` |
 | `experiments/pilot-settlement/` | the bundle, batch specs, change log, the model record (`model/`) |
 | `tests/fixtures/pilot-tokenizer-counts.json` | the server's token counts the tokenizer is checked against |
 | `tests/fixtures/pilot-settlement-reference.json` | the reference outputs the tests compare with |

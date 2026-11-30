@@ -97,7 +97,7 @@ describe("pilot settlement: gate G6 determinism", () => {
     expect(routes.slice(0, 8)).toEqual(["/api/chat", "/api/generate", "/api/chat", "/api/generate", "/api/chat", "/api/generate", "/api/chat", "/api/chat"]); // preload, then buster + cold ×3, then warm
     const chats = server.seen.filter((s) => s.route === "/api/chat" && (s.body!.messages as unknown[]).length > 0);
     expect(chats).toHaveLength(36);
-    expect(chats.every((c) => (c.body!.options as { num_predict: number; seed: number }).num_predict === 2560 && c.body!.think === true)).toBe(true);
+    expect(chats.every((c) => (c.body!.options as { num_predict: number; seed: number }).num_predict === 2560 && c.body!.think === "medium")).toBe(true);
     // The public-only call carries the pilot's public-only seed and the rendered messages.
     const pub = report.calls[5]!;
     expect(pub.source).toBe("DEV-01 public-only, replicate 0");

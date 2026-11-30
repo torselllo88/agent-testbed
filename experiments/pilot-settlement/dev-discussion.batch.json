@@ -29,7 +29,7 @@
           "endpoint": "lab-ollama",
           "model": "qwen3.8:27b",
           "structuredOutput": "prompt",
-          "think": true,
+          "think": "medium",
           "contextLength": 8192
         }
       ]

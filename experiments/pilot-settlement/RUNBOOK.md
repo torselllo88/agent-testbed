@@ -338,6 +338,44 @@ change is a new config_version. A served model that differs from the record
 is refused: refresh the record first (a new `show.json`, `record.json`) and
 decide whether the pilot runs on it.
 
+## 12. A server change before the freeze (2026-11-30: Ollama 0.33.2 → 0.40.17)
+
+The pair runner stops on any Ollama version or model digest that differs
+from `model/record.json` (§11 of the plan) — on dev runs too. When the
+server changes before the freeze and the model digest is the same (check:
+`ollama list`, the ID column is the first 12 characters of the record's
+digest), the record is refreshed and the gates measured on the old server
+are repeated. On the node:
+
+```sh
+npm run pilot -- record --base-url http://localhost:11434 --model qwen3.8:27b          # dry run
+npm run pilot -- record --base-url http://localhost:11434 --model qwen3.8:27b --write
+```
+
+The dry run prints the server's version and digest against the record, the
+thinking levels the server lists for the model, and whether each profile's
+`think` setting is among them. `--write` rewrites `model/show.json` (the
+node account replaced by `<user>` in the modelfile), `model/show-verbose.json`
+(the tokenizer's source), `model/record.json` and the `ollama_version` /
+`api_show_record` lines of `pilot_config.yaml`. A different digest is
+refused without `--accept-model` (a different model is a different pilot);
+a frozen configuration is refused outright. Commit the four files.
+
+Then, in this order:
+
+1. `calibrate` for the profile(s) in use (§2 and §8): the tokenizer against
+   the server, the counting rule (+15 was measured on 0.33.2 with `think`
+   on/off; 0.40.17 sends an explicit level), the worst-case final call.
+   If the rule moved, update `GENERATION_PROFILES` and the yaml profile line.
+2. `determinism` (G6) on the new server.
+3. The oracle without thinking and G2–G6 under the chosen profile (§8).
+
+Thinking is a level since 0.40.17 (`false`, `low`, `medium`, `xhigh` for
+qwen3.8:27b; `medium` is the server's default). The `thinking` profile sends
+`"medium"` explicitly and every run log records `generation.think_level`;
+the runs before 2026-11-30 were made with `think: true` on 0.33.2, which had
+no levels. The decision rule of §8 is unchanged: `non_thinking` first.
+
 ## 6. The rerun after the 2026-11-20 prompt change (config_version 0.3.2-draft)
 
 In this order, each after a `git pull` and `npm run build`:

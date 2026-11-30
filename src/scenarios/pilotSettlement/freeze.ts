@@ -63,7 +63,7 @@ export function nvidiaSmiRecord(): { gpus: string; cuda: string | null; driver: 
 }
 
 /** Rewrites a top-level `key: value` line in the YAML (comments kept) or a nested one by its indented prefix. */
-function setYamlLine(yaml: string, linePrefix: string, value: string, comment?: string): string {
+export function setYamlLine(yaml: string, linePrefix: string, value: string, comment?: string): string {
   const lines = yaml.split("\n");
   const i = lines.findIndex((l) => l.startsWith(linePrefix));
   if (i < 0) throw new Error(`pilot_config.yaml: no line starting with "${linePrefix}"`);

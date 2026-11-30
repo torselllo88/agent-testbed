@@ -299,6 +299,7 @@ itself is the unit test above.
 | `detector/detect.ts` | the extraction (plan §8.2) and the detector runner (`npm run pilot -- detect`) |
 | `detector/validation.ts` | G7: the validation set's draw, the gold format, the §8.5 metrics, annotator agreement (`npm run pilot -- g7`) |
 | `freeze.ts` | the freeze record (`npm run pilot -- freeze`): config, manifest, `model/freeze.json`, `model/record.json` |
+| `record.ts` | the model record refreshed from a changed server (`npm run pilot -- record`): `model/show*.json`, `model/record.json`, the yaml's version lines |
 | `detector/annotationStore.ts` | the internal workbench's G7 annotation store (web UI `#/pilot/g7`, `TESTBED_WORKBENCH=1`): draws, annotators' files, context, score, agreement |
 | `experiments/pilot-settlement/` | the bundle, batch specs, change log, the model record (`model/`) |
 | `tests/fixtures/pilot-tokenizer-counts.json` | the server's token counts the tokenizer is checked against |

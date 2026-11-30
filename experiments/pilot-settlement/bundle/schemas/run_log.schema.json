@@ -115,6 +115,13 @@
         "think": {
           "type": "boolean"
         },
+        "think_level": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "the explicit thinking level sent (Ollama >= 0.40 lists levels per model); null when think is on/off only"
+        },
         "options": {
           "type": "object",
           "required": [

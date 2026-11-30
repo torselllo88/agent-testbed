@@ -77,10 +77,10 @@ generation:
   # only) is tried next. A Complete/Ring difference is never a criterion. Thinking tokens stay in the logs in every profile.
   # Every run log names its profile (generation.profile); the profile's prompt_count_rule is measured at G2 step 3.
   profiles:
-    thinking: {think: true, temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, prompt_count_rule: "local count + 15 (calibration 2026-11-20)"}
+    thinking: {think: "medium", temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, prompt_count_rule: "local count + 15 (calibration 2026-11-20, Ollama 0.33.2, think on/off: to be re-measured on 0.40.17 at the explicit level)"}
     non_thinking: {think: false, temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0, prompt_count_rule: FILL_AT_GATE_G2}
-  think: true                              # thinking text comes back in message.thinking and is never re-sent
-  think_level: "n/a: /api/show lists no thinking levels for qwen3.8:27b (G2 calibration); think is on or off"
+  think: "medium"                          # the explicit level (Ollama 0.40.17 lists false, low, medium, xhigh for qwen3.8:27b; medium is its default); thinking text comes back in message.thinking and is never re-sent
+  think_level: "explicit since 2026-11-30: on 0.33.2 think was on/off only (the runs before that date: think true); every run log records generation.think_level"
   options:
     num_ctx: 8192                          # on every request
     temperature: 1.0                       # Qwen3.8 model-card thinking-mode setting

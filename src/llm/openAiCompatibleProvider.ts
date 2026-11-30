@@ -59,7 +59,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       ...(sampling.minP !== undefined ? { min_p: sampling.minP } : {}),
       ...(sampling.repeatPenalty !== undefined ? { repetition_penalty: sampling.repeatPenalty } : {}),
       // The convention of vLLM and SGLang for models with a thinking mode (Qwen3, …); other servers ignore it.
-      ...(request.think !== undefined ? { chat_template_kwargs: { enable_thinking: request.think } } : {}),
+      ...(request.think !== undefined ? { chat_template_kwargs: { enable_thinking: request.think !== false } } : {}),
       ...(request.responseFormat
         ? {
             response_format: {

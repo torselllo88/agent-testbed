@@ -709,3 +709,26 @@ Implemented:
 - Tested: the API on a draw from the demo dataset (listing, draft and file,
   validation, context, score, agreement, 404 without the workbench) and the
   page in Chrome (e2e suite `g7`).
+
+## 2026-11-30 — The node's Ollama changed (0.33.2 → 0.40.17); thinking as a level
+
+- The pair runner stopped a dev series as §11 asks: `Ollama version changed:
+  0.40.17 (freeze record 0.33.2)`. The model digest is unchanged (checked on
+  the node); the owners say 0.40.17 stays. Decision: accept 0.40.17 as the
+  pilot's server, refresh the record, repeat what was measured on 0.33.2.
+- `pilot -- record`: the record refreshed from the server in one step —
+  `model/show.json` (node account scrubbed to `<user>` as before),
+  `model/show-verbose.json`, `model/record.json`, the `ollama_version` and
+  `api_show_record` lines of the yaml. Dry run by default; a different
+  digest needs `--accept-model`; a frozen configuration is refused.
+- 0.40.17 exposes thinking as a level for qwen3.8:27b (`false`, `low`,
+  `medium`, `xhigh`; default `medium`), where 0.33.2 had on/off only. The
+  `thinking` profile now sends `"medium"` explicitly (the server's default,
+  named so the freeze record is unambiguous); `non_thinking` stays `false`.
+  The config's `think` accepts a level; the OpenAI-compatible route sends
+  `enable_thinking: true` for any level. Every run log records
+  `generation.think` (on/off) and `generation.think_level`; the run-log
+  schema gained `think_level` (manifest line updated). Calibration reports
+  the listed levels. The runs before this date carry `think: true`.
+- Not yet done on the node: `record --write`, then `calibrate` (both
+  profiles), `determinism`, the oracle without thinking (RUNBOOK §12, §8).

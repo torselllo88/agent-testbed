@@ -113,7 +113,7 @@ describe("pilot settlement: gate G2 calibration", () => {
 
     // Every chat call carries the plan's settings; every cold call followed a cache buster.
     for (const c of server.seen.chat) {
-      expect(c.think).toBe(true);
+      expect(c.think).toBe("medium");
       expect(c.keep_alive).toBe("30m");
       expect(c.options).toMatchObject({ num_ctx: 8192, temperature: 1, top_p: 0.95, top_k: 20, min_p: 0, presence_penalty: 0, repeat_penalty: 1 });
       expect(typeof c.options.seed).toBe("number");

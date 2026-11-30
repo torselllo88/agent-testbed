@@ -21,7 +21,7 @@ export interface OllamaChatBody {
   model: string;
   messages: Array<{ role: string; content: string }>;
   stream?: boolean;
-  think?: boolean;
+  think?: boolean | string;
   format?: unknown;
   options?: Record<string, number>;
 }

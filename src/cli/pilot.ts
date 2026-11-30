@@ -14,6 +14,7 @@
  *   npm run pilot -- g7 score --gold <annotated half.json> --logs <dev logs dir> --detector <detector dir> [--out <file>]
  *   npm run pilot -- g7 agreement --a <annotation.json> --b <annotation.json> [--out <file>]
  *   npm run pilot -- freeze --base-url <url> --model <name> --generation thinking|non_thinking [--config-version <v>] [--write]
+ *   npm run pilot -- record --base-url <url> --model <name> [--write] [--accept-model]
  *
  * export: one run log per run (schemas/run_log.schema.json of the bundle),
  * from the trace; thinking texts go to <run_id>.thinking.json next to it.
@@ -58,6 +59,7 @@ import { determinism, writeDeterminism } from "../scenarios/pilotSettlement/dete
 import { detect } from "../scenarios/pilotSettlement/detector/detect.js";
 import { agreement, candidates, draw, readGold, score, writeDraw } from "../scenarios/pilotSettlement/detector/validation.js";
 import { freeze } from "../scenarios/pilotSettlement/freeze.js";
+import { refreshRecord } from "../scenarios/pilotSettlement/record.js";
 import { ExperimentService } from "../experiment/service.js";
 import { createProviderRegistryFromEnv } from "../llm/registry.js";
 import { StubProvider } from "../llm/stubProvider.js";
@@ -95,6 +97,7 @@ const { positionals, values } = parseArgs({
     b: { type: "string" },
     "config-version": { type: "string" },
     write: { type: "boolean", default: false },
+    "accept-model": { type: "boolean", default: false },
   },
 });
 
@@ -109,12 +112,28 @@ const usage = (): never => {
       "  npm run pilot -- g7 sample --logs <dev logs dir> --detector <detector dir> --out <dir> [--seed <n>]\n" +
       "  npm run pilot -- g7 score --gold <annotated half.json> --logs <dev logs dir> --detector <detector dir> [--out <file>]\n" +
       "  npm run pilot -- g7 agreement --a <annotation.json> --b <annotation.json> [--out <file>]\n" +
-      "  npm run pilot -- freeze --base-url <url> --model <name> --generation thinking|non_thinking [--config-version <v>] [--write]"
+      "  npm run pilot -- freeze --base-url <url> --model <name> --generation thinking|non_thinking [--config-version <v>] [--write]\n" +
+      "  npm run pilot -- record --base-url <url> --model <name> [--write] [--accept-model]"
   );
   process.exit(2);
 };
 
 switch (positionals[0]) {
+  case "record": {
+    if (!values["base-url"] || !values.model) usage();
+    refreshRecord({ baseUrl: values["base-url"]!, model: values.model!, write: values.write, acceptModel: values["accept-model"], log: (line) => console.error(line) })
+      .then((r) => {
+        const levels = r.thinkingLevels ? `thinking levels ${r.thinkingLevels.values.map((v) => JSON.stringify(v)).join(", ")} (default ${JSON.stringify(r.thinkingLevels.default)})` : "no thinking levels listed";
+        console.log(`Ollama ${r.version}, ${values.model} digest ${r.digest.slice(0, 12)}…; ${levels}; profiles: ${r.profileLevels.map((p) => `${p.profile} think ${JSON.stringify(p.think)}${p.listed === false ? " (NOT listed)" : ""}`).join(", ")}`);
+        console.log(r.written ? `record refreshed (${r.changes.length} change(s)) — repeat the gates measured on the previous server (RUNBOOK §12)` : r.differences.length ? `dry run: ${r.differences.length} difference(s), ${r.changes.length} change(s) to write; add --write to refresh the record` : "nothing to refresh");
+        process.exit(0);
+      })
+      .catch((err) => {
+        console.error(`record failed: ${err instanceof Error ? err.message : String(err)}`);
+        process.exit(1);
+      });
+    break;
+  }
   case "freeze": {
     if (!values["base-url"] || !values.model) usage();
     if (!["thinking", "non_thinking"].includes(values.generation!)) usage();

@@ -445,10 +445,11 @@ describe("pilot settlement: the adapter's run semantics", () => {
     expect(adapter.checkConfig(parseExperimentConfig({ ...base, evaluator: { ...base.evaluator, params: { ...base.evaluator.params, instanceId: "DEV-06" } } })).join("\n")).toMatch(/evaluator.params/);
     // A real endpoint must be given the plan's generation settings.
     const real = (model: Record<string, unknown>) => parseExperimentConfig({ ...base, agents: base.agents.map((a) => ({ ...a, model: { ...a.model, ...model, provider: "openai-compatible", endpoint: "lab-ollama", model: "qwen-fake:27b" } })) });
-    expect(adapter.checkConfig(real({ think: true, contextLength: 8192 })).join("\n")).toBe("");
-    expect(adapter.checkConfig(real({ think: true })).join("\n")).toMatch(/contextLength 8192/);
-    expect(adapter.checkConfig(real({ think: false, contextLength: 8192 })).join("\n")).toMatch(/think true/);
-    expect(adapter.checkConfig(real({ think: true, contextLength: 8192, temperature: 0.7, seed: 1 })).join("\n")).toMatch(/temperature 1.*no fixed seed/);
+    expect(adapter.checkConfig(real({ think: "medium", contextLength: 8192 })).join("\n")).toBe("");
+    expect(adapter.checkConfig(real({ think: "medium" })).join("\n")).toMatch(/contextLength 8192/);
+    expect(adapter.checkConfig(real({ think: false, contextLength: 8192 })).join("\n")).toMatch(/think "medium"/);
+    expect(adapter.checkConfig(real({ think: true, contextLength: 8192 })).join("\n")).toMatch(/think "medium"/); // on/off is not a level
+    expect(adapter.checkConfig(real({ think: "medium", contextLength: 8192, temperature: 0.7, seed: 1 })).join("\n")).toMatch(/temperature 1.*no fixed seed/);
   });
 
   it("the protocol fingerprint of a run is the adapter's, and the config refuses what the adapter cannot rely on", async () => {
@@ -483,7 +484,7 @@ describe("pilot settlement: calls to an Ollama endpoint", () => {
       ...config,
       agents: config.agents.map((a) => ({
         ...a,
-        model: { ...a.model, provider: "openai-compatible", endpoint: "lab-ollama", model: FAKE_OLLAMA_MODELS[0], structuredOutput: "prompt", think: true, contextLength: 8192 },
+        model: { ...a.model, provider: "openai-compatible", endpoint: "lab-ollama", model: FAKE_OLLAMA_MODELS[0], structuredOutput: "prompt", think: "medium", contextLength: 8192 },
       })),
     });
 
@@ -521,7 +522,7 @@ describe("pilot settlement: calls to an Ollama endpoint", () => {
       const shortLog = buildRunLog(harness.record(short.id), harness.events(short.id)).runLog;
       expect(shortLog.validity).toMatchObject({ status: "context_truncation" });
       expect((shortLog.validity as { detail: string }).detail).toMatch(/^prompt_eval_count \d+ below the counted prompt \(\d+ \+ 15 template tokens\) on the discussion call at turn 7: context truncation \(prompt_count_rule, thinking\)$/);
-      expect((shortLog.generation as { profile: string; prompt_count_rule: string }).profile).toBe("thinking");
+      expect(shortLog.generation as object).toMatchObject({ profile: "thinking", think: true, think_level: "medium" });
       expect((shortLog.generation as { prompt_count_rule: string }).prompt_count_rule).toMatch(/local count \+ 15/);
       expect(promptCountShortfall(1000, 1015)).toBe(false);
       expect(promptCountShortfall(1000, 1005)).toBe(false);
@@ -560,7 +561,7 @@ describe("pilot settlement: calls to an Ollama endpoint", () => {
     const first = server.requests[0]!;
     const order = bundleInstances()["DEV-07"]!.topology_assignment.speaking_order;
     expect(first.options).toMatchObject({ temperature: 1, num_predict: 2560, num_ctx: 8192, top_p: 0.95, top_k: 20, min_p: 0, presence_penalty: 0, repeat_penalty: 1, seed: callSeed("DEV-07", "discussion", 1, order[0]!) });
-    expect(first.think).toBe(true);
+    expect(first.think).toBe("medium"); // the explicit level of the thinking profile (Ollama >= 0.40)
     expect((first as { keep_alive?: string }).keep_alive).toBe("30m");
     expect(first.format).toBeUndefined();
     expect(first.messages.map((m) => m.role)).toEqual(["system", "user"]);

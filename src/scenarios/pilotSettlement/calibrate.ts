@@ -194,7 +194,7 @@ export async function calibrate(opts: CalibrateOptions): Promise<CalibrationRepo
   const profile: GenerationProfile = opts.generation ?? "thinking";
   const gen = GENERATION_PROFILES[profile];
   const startedAt = new Date().toISOString();
-  const summary: string[] = [`profile ${profile}: think ${gen.think}, temperature ${gen.temperature}, top_p ${gen.sampling.topP}, top_k ${gen.sampling.topK}, min_p ${gen.sampling.minP}`];
+  const summary: string[] = [`profile ${profile}: think ${JSON.stringify(gen.think)}, temperature ${gen.temperature}, top_p ${gen.sampling.topP}, top_k ${gen.sampling.topK}, min_p ${gen.sampling.minP}`];
 
   async function call<T>(method: "GET" | "POST", route: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T | null; text: string }> {
     const res = await fetchFn(`${root}${route}`, {
@@ -263,7 +263,7 @@ export async function calibrate(opts: CalibrateOptions): Promise<CalibrationRepo
   // ---- step 1: model record
   log("step 1: model record");
   const version = await call<{ version?: string }>("GET", "/api/version");
-  const show = await call<{ capabilities?: string[]; details?: Record<string, unknown>; modified_at?: string; model_info?: Record<string, unknown>; parameters?: string; template?: string; thinking_levels?: unknown }>("POST", "/api/show", { model: opts.model });
+  const show = await call<{ capabilities?: string[]; details?: Record<string, unknown>; modified_at?: string; model_info?: Record<string, unknown>; parameters?: string; template?: string; thinking?: unknown; thinking_levels?: unknown }>("POST", "/api/show", { model: opts.model });
   const tags = await call<{ models?: Array<{ name?: string; model?: string; digest?: string }> }>("GET", "/api/tags");
   if (!show.ok || !show.data) throw new Error(`/api/show failed: HTTP ${show.status}: ${show.text.slice(0, 300)}`);
   const digest = tags.data?.models?.find((m) => m.name === opts.model || m.model === opts.model)?.digest ?? null;
@@ -287,7 +287,7 @@ export async function calibrate(opts: CalibrateOptions): Promise<CalibrationRepo
     capabilities: show.data.capabilities ?? null,
     details: show.data.details ?? null,
     modifiedAt: show.data.modified_at ?? null,
-    thinkingLevels: show.data.thinking_levels ?? null,
+    thinkingLevels: show.data.thinking ?? show.data.thinking_levels ?? null,
     recordDifferences,
     tokenizerSourceSha256: tokenizer.info.sourceSha256,
   };

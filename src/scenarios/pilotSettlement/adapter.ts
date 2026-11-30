@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { ExperimentConfig } from "../../experiment/config.js";
 import type { AdapterCall, AdapterContext, AdapterLogEntry, ProposalDecision, ProtocolAdapter, RawAnswer, TurnDecision } from "../../experiment/protocolAdapter.js";
 import { resolveLayout } from "../../experiment/topology.js";
-import type { ChatMessage } from "../../llm/provider.js";
+import { type ThinkSetting, type ChatMessage } from "../../llm/provider.js";
 import { formatZodError } from "../../experiment/parseJson.js";
 import { PilotParamsSchema, ProposalSchema } from "./evaluator.js";
 import { bundleInstances } from "./family.js";
@@ -22,7 +22,8 @@ import { AGENT_ID, AGENTS, AMOUNT, DATA_ROLES, MILESTONE, ROLE_OF_ID, roleCard, 
  */
 export type GenerationProfile = "thinking" | "non_thinking";
 export interface GenerationSettings {
-  think: boolean;
+  /** false, or the explicit level (Ollama ≥ 0.40 lists levels for the model; "medium" is its default; before, think was on/off). */
+  think: ThinkSetting;
   temperature: number;
   maxOutputTokens: number;
   contextLength: number;
@@ -33,7 +34,7 @@ export interface GenerationSettings {
 }
 export const GENERATION_PROFILES: Record<GenerationProfile, GenerationSettings> = {
   thinking: {
-    think: true,
+    think: "medium",
     temperature: 1,
     maxOutputTokens: 2560,
     contextLength: 8192,
@@ -339,7 +340,7 @@ export class PilotSettlementAdapter implements ProtocolAdapter {
       if (m.provider === "stub" || exploratory) continue;
       const want = GENERATION_PROFILES[profile];
       const wrong: string[] = [];
-      if (m.think !== want.think) wrong.push(`think ${want.think}`);
+      if (m.think !== want.think) wrong.push(`think ${JSON.stringify(want.think)}`);
       if (m.contextLength !== want.contextLength) wrong.push(`contextLength ${want.contextLength}`);
       if (m.maxOutputTokens !== want.maxOutputTokens) wrong.push(`maxOutputTokens ${want.maxOutputTokens}`);
       if (m.temperature !== want.temperature) wrong.push(`temperature ${want.temperature}`);

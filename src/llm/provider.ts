@@ -9,6 +9,10 @@
 /** A registry key: a built-in provider, or one self-hosted OpenAI-compatible endpoint ("openai-compatible:<name>"). */
 export type ProviderId = "openrouter" | "azure" | "stub" | `openai-compatible:${string}`;
 
+/** Thinking off (false), on (true: the server's default level), or an explicit level of the ones the server lists for the model. */
+export type ThinkSetting = boolean | "low" | "medium" | "high" | "xhigh";
+export const THINK_LEVELS = ["low", "medium", "high", "xhigh"] as const;
+
 export interface ChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
@@ -51,8 +55,8 @@ export interface CompletionRequest {
   maxOutputTokens?: number;
   /** Self-hosted endpoints only: top_p, top_k, min_p and the penalties, as the server names them. */
   sampling?: SamplingOptions;
-  /** Self-hosted endpoints only: switch the model's thinking mode on or off (omitted: the server's default). */
-  think?: boolean;
+  /** Self-hosted endpoints only: the model's thinking mode — off, on, or a level the server lists (omitted: the server's default). */
+  think?: ThinkSetting;
   /** Ollama endpoints only: the context window for this call, in tokens (num_ctx). */
   contextLength?: number;
   /** Ollama endpoints only: how long the model stays loaded after this call (keep_alive). */

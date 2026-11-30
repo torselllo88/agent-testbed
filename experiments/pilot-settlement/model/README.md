@@ -10,7 +10,11 @@ The frozen record of the pilot model, as the plan's §4 step 1 and the freeze re
 
 Taken on 2026-11-17 from the Ollama server (version 0.33.2) on the pilot node. The only
 edit: the two `FROM /home/<user>/.ollama/models/blobs/sha256-…` lines of the modelfile
-had the account name of the node replaced by `<user>`. Original digests (sha256, before
+had the account name of the node replaced by `<user>`. Refreshed with
+`npm run pilot -- record --write` after a server change (RUNBOOK §12), which makes the
+same edit; `record.json` names the version and the date of the last refresh. Since
+Ollama 0.40.17 (2026-11-30 on the node) `/api/show` also lists the model's thinking
+levels (`thinking.values`: false, low, medium, xhigh; default medium). Original digests (sha256, before
 the edit): `show.json` 06eee7526047ba517b2b354f990db0a786b5cca8eb7b4af75e420d966b520c70,
 `show-verbose.json` b085967b46bfeaa838b7d882a3d7d53189f2c67f524757522b4bae751c1d20f1.
 

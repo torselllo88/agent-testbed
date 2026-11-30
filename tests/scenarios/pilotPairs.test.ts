@@ -60,7 +60,7 @@ describe("pilot settlement: the pair runner", () => {
     const ring = pairRunConfig("DEV-03", "ring", "lab-ollama", MODEL, 2);
     expect(ring.communication?.topology.type).toBe("ring");
     expect(ring.protocol?.replicate).toBe(2);
-    expect(ring.agents.every((a) => a.model.provider === "openai-compatible" && a.model.think === true && a.model.contextLength === 8192 && a.model.maxOutputTokens === 2560)).toBe(true);
+    expect(ring.agents.every((a) => a.model.provider === "openai-compatible" && a.model.think === "medium" && a.model.contextLength === 8192 && a.model.maxOutputTokens === 2560)).toBe(true);
     expect(pairRunConfig("DEV-03", "complete", "lab-ollama", MODEL).communication).toBeUndefined(); // the complete graph is the default, normalized away
     const nt = pairRunConfig("DEV-03", "ring", "lab-ollama", MODEL, 0, "non_thinking");
     expect(nt.protocol?.params.generation).toBe("non_thinking");

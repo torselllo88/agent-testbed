@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { THINK_LEVELS, type ThinkSetting } from "../llm/provider.js";
 
 /**
  * The serializable experiment configuration — everything a run needs,
@@ -73,7 +74,9 @@ export type SamplingOptions = z.infer<typeof SamplingOptionsSchema>;
  * while its agents are still scripted; a `$models` switch to a self-hosted
  * endpoint then carries them over.
  */
-function checkServingOptions(ref: { provider: string; think?: boolean; contextLength?: number; sampling?: SamplingOptions; keepAlive?: string }, ctx: z.RefinementCtx): void {
+const ThinkSchema = z.union([z.boolean(), z.enum(THINK_LEVELS)]);
+
+function checkServingOptions(ref: { provider: string; think?: ThinkSetting; contextLength?: number; sampling?: SamplingOptions; keepAlive?: string }, ctx: z.RefinementCtx): void {
   for (const key of ["think", "contextLength", "sampling", "keepAlive"] as const) {
     if (ref[key] === undefined || ref.provider === "openai-compatible") continue;
     if ((key === "sampling" || key === "keepAlive") && ref.provider === "stub") continue;
@@ -102,11 +105,13 @@ export const ModelRefSchema = z.object({
   seed: z.number().int().optional(),
   maxOutputTokens: z.number().int().positive().optional(),
   /**
-   * Self-hosted endpoints only: switch the model's thinking (reasoning) mode on
-   * or off — Ollama's "think"; on an OpenAI-API server, chat_template_kwargs.
-   * enable_thinking (vLLM, SGLang). Omitted = the server's default.
+   * Self-hosted endpoints only: the model's thinking (reasoning) mode — off,
+   * on, or a level the server lists for the model (Ollama's "think": false /
+   * true / "low" / "medium" / "high" / "xhigh"); on an OpenAI-API server,
+   * chat_template_kwargs.enable_thinking (vLLM, SGLang: on unless false).
+   * Omitted = the server's default.
    */
-  think: z.boolean().optional(),
+  think: ThinkSchema.optional(),
   /**
    * Ollama endpoints only: the context window of every call, in tokens
    * (num_ctx). Omitted = the server's default, which may be shorter than a
@@ -773,7 +778,7 @@ export const ModelChoiceSchema = z
     model: z.string().min(1),
     structuredOutput: z.enum(["native", "prompt"]).optional(),
     /** Self-hosted endpoints only (see ModelRefSchema). */
-    think: z.boolean().optional(),
+    think: ThinkSchema.optional(),
     contextLength: z.number().int().positive().optional(),
   })
   .strict()

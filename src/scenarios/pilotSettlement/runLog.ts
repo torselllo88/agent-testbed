@@ -387,7 +387,8 @@ export function buildRunLog(record: ExperimentRecord, events: ExperimentEvent[],
     },
     generation: {
       profile,
-      think: model.think ?? false,
+      think: model.think !== undefined && model.think !== false,
+      think_level: typeof model.think === "string" ? model.think : null,
       prompt_count_rule: profileRule ? `prompt_eval_count = local count + ${profileRule.templateTokens} (${profileRule.source}); tolerance ${PROMPT_COUNT_RULE.tolerance}` : "not measured for this profile: no post-call truncation check",
       options: {
         num_ctx: model.contextLength ?? null,

@@ -119,7 +119,8 @@ describe("pilot settlement: gate G2 calibration", () => {
       expect(typeof c.options.seed).toBe("number");
     }
     expect(server.seen.generate).toBe(3 + 1 + 1);
-    expect(report.summary).toHaveLength(5);
+    expect(report.summary).toHaveLength(6); // the profile line, then one per step
+    expect(report.profile).toBe("thinking");
     expect(lines.length).toBeGreaterThan(5);
   });
 
@@ -133,6 +134,19 @@ describe("pilot settlement: gate G2 calibration", () => {
     expect(report.step4.detectable).toBe(false);
     expect(report.step4.pass).toBe(false);
     expect(report.step6).toBeNull();
+  });
+
+  it("calibrates a profile: the non_thinking calls go out with thinking off and the model card's sampling", async () => {
+    const server = fakeServer({});
+    const report = await calibrate({ baseUrl: "http://fake:11434", model: "qwen3.8:27b", generation: "non_thinking", fetch: server.fetch });
+    expect(report.profile).toBe("non_thinking");
+    expect(report.generation).toMatchObject({ think: false, temperature: 0.7, sampling: { topP: 0.8, topK: 20, minP: 0 }, promptCountRule: null });
+    expect(report.summary[0]).toBe("profile non_thinking: think false, temperature 0.7, top_p 0.8, top_k 20, min_p 0");
+    for (const c of server.seen.chat) {
+      expect(c.think).toBe(false);
+      expect(c.options).toMatchObject({ temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0 });
+    }
+    expect(report.step3.overheads).toEqual([TEMPLATE_OVERHEAD]); // the scripted server adds the same overhead; the real one is measured here
   });
 
   it("fails loudly when the server refuses", async () => {

@@ -499,7 +499,7 @@ describe("pilot settlement: calls to an Ollama endpoint", () => {
       await exact.run();
       const exactLog = buildRunLog(harness.record(exact.id), harness.events(exact.id)).runLog;
       expect((exactLog.validity as { status: string }).status).toBe("valid");
-      expect(exactLog.config_version).toBe("0.3.2-draft"); // read from the bundle's pilot_config.yaml, comment on the line included
+      expect(exactLog.config_version).toBe("0.3.3-draft"); // read from the bundle's pilot_config.yaml, comment on the line included
       const call0 = (exactLog.calls as Array<{ prompt_tokens_counted: number; token_counter: string; attempts: Array<{ prompt_eval_count: number }> }>)[0]!;
       expect(call0.token_counter).toBe("tokenizer");
       expect(call0.attempts[0]!.prompt_eval_count).toBe(call0.prompt_tokens_counted + 15);
@@ -520,10 +520,30 @@ describe("pilot settlement: calls to an Ollama endpoint", () => {
       await short.run();
       const shortLog = buildRunLog(harness.record(short.id), harness.events(short.id)).runLog;
       expect(shortLog.validity).toMatchObject({ status: "context_truncation" });
-      expect((shortLog.validity as { detail: string }).detail).toMatch(/^prompt_eval_count \d+ below the counted prompt \(\d+ \+ 15 template tokens\) on the discussion call at turn 7: context truncation \(prompt_count_rule\)$/);
+      expect((shortLog.validity as { detail: string }).detail).toMatch(/^prompt_eval_count \d+ below the counted prompt \(\d+ \+ 15 template tokens\) on the discussion call at turn 7: context truncation \(prompt_count_rule, thinking\)$/);
+      expect((shortLog.generation as { profile: string; prompt_count_rule: string }).profile).toBe("thinking");
+      expect((shortLog.generation as { prompt_count_rule: string }).prompt_count_rule).toMatch(/local count \+ 15/);
       expect(promptCountShortfall(1000, 1015)).toBe(false);
       expect(promptCountShortfall(1000, 1005)).toBe(false);
       expect(promptCountShortfall(1000, 990)).toBe(true);
+      expect(promptCountShortfall(1000, 500, "non_thinking")).toBeNull(); // the profile's rule is not measured yet: no check
+
+      // The non_thinking profile: the adapter wants its settings, the log names it, and with no measured rule a short count is not a truncation.
+      const nonThinking = parseExperimentConfig({
+        ...withOllama(pilotSettlementConfig("DEV-02")),
+        protocol: { ...pilotSettlementConfig("DEV-02").protocol!, params: { ...pilotSettlementConfig("DEV-02").protocol!.params, generation: "non_thinking" } },
+        agents: withOllama(pilotSettlementConfig("DEV-02")).agents.map((a) => ({ ...a, model: { ...a.model, think: false, temperature: 0.7, sampling: { ...a.model.sampling!, topP: 0.8 } } })),
+      });
+      expect(createEvaluatorRegistry().adapter("pilot-settlement")!.checkConfig(nonThinking)).toEqual([]);
+      const mixed = parseExperimentConfig({ ...nonThinking, agents: nonThinking.agents.map((a) => ({ ...a, model: { ...a.model, think: true } })) });
+      expect(createEvaluatorRegistry().adapter("pilot-settlement")!.checkConfig(mixed).join("\n")).toMatch(/"non_thinking" generation profile: think false/);
+      server.promptEvalCount = (body) => Math.floor((counted(body) + 15) * 0.9);
+      const nt = harness.runner(nonThinking);
+      await nt.run();
+      const ntLog = buildRunLog(harness.record(nt.id), harness.events(nt.id)).runLog;
+      expect((ntLog.validity as { status: string }).status).toBe("valid");
+      expect(ntLog.generation).toMatchObject({ profile: "non_thinking", think: false, prompt_count_rule: "not measured for this profile: no post-call truncation check" });
+      expect((ntLog.generation as { options: { temperature: number; top_p: number } }).options).toMatchObject({ temperature: 0.7, top_p: 0.8 });
     } finally {
       server.promptEvalCount = undefined;
       server.requests.length = 0;

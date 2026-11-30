@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ExperimentEvent } from "../../experiment/events.js";
 import type { ExperimentRecord } from "../../persistence/experimentRepository.js";
-import { BUNDLE_DIR, PROMPT_COUNT_RULE, promptCountShortfall } from "./adapter.js";
+import { BUNDLE_DIR, GENERATION_PROFILES, PROMPT_COUNT_RULE, promptCountShortfall, type GenerationProfile } from "./adapter.js";
 import { pilotModelRecordPresent, tokenizerCounter } from "./tokenizer.js";
 
 /** The model's tokenizer when its record is present (counts of visible texts in the log); otherwise the counts stay null. */
@@ -319,11 +319,13 @@ export function buildRunLog(record: ExperimentRecord, events: ExperimentEvent[],
   const snapshots = options.snapshots ?? (isStub ? stubSnapshots(record.finishedAt ?? record.startedAt ?? record.createdAt) : []);
   const allCalls = turns.flatMap((t) => t.calls);
   const overflow = allCalls.some((c) => ((c.providerMeta ?? {}) as P).contextOverflowSuspected === true);
-  // The post-call check (§3.7): on an Ollama call counted with the tokenizer, prompt_eval_count must be the count plus the template's tokens, within the tolerance.
+  // The post-call check (§3.7): on an Ollama call counted with the tokenizer, prompt_eval_count must be the count plus the template's tokens, within the tolerance — under the run's profile; no check while the profile's rule is unmeasured.
+  const profile: GenerationProfile = ((config.protocol.params as { generation?: GenerationProfile }).generation ?? "thinking");
+  const profileRule = GENERATION_PROFILES[profile].promptCountRule;
   const shortfall = allCalls.find((c) => {
     const meta = (c.providerMeta ?? {}) as P;
     const usage = c.usage as { promptTokens?: number } | null | undefined;
-    return meta.api === "ollama" && c.tokenCounter === "tokenizer" && typeof c.promptTokensCounted === "number" && typeof usage?.promptTokens === "number" && promptCountShortfall(c.promptTokensCounted, usage.promptTokens);
+    return meta.api === "ollama" && c.tokenCounter === "tokenizer" && typeof c.promptTokensCounted === "number" && typeof usage?.promptTokens === "number" && promptCountShortfall(c.promptTokensCounted, usage.promptTokens, profile) === true;
   });
   const reload = calls.some((c) => (c.attempts as Attempt[]).some((a) => (a.load_duration_ns ?? 0) > 1_000_000_000));
   const abnormal = snapshots.some((s) => !s.normal);
@@ -337,7 +339,7 @@ export function buildRunLog(record: ExperimentRecord, events: ExperimentEvent[],
       termination.outcome === "CONTEXT_BUDGET_VIOLATION"
         ? String(termination.reason)
         : shortfall
-          ? `prompt_eval_count ${(shortfall.usage as { promptTokens: number }).promptTokens} below the counted prompt (${shortfall.promptTokensCounted as number} + ${PROMPT_COUNT_RULE.templateTokens} template tokens) on the ${String(shortfall.purpose ?? "")} call at turn ${String(shortfall.turn ?? "?")}: context truncation (prompt_count_rule)`
+          ? `prompt_eval_count ${(shortfall.usage as { promptTokens: number }).promptTokens} below the counted prompt (${shortfall.promptTokensCounted as number} + ${profileRule?.templateTokens ?? "?"} template tokens) on the ${String(shortfall.purpose ?? "")} call at turn ${String(shortfall.turn ?? "?")}: context truncation (prompt_count_rule, ${profile})`
           : "context overflow suspected on a call (prompt tokens below the prompt's length)";
   } else if (termination.category === "infrastructure" || termination.category === "operator" || termination.category === "budget" || termination.category === "coordination") {
     // A budget limit or a run without a proposal cannot happen under the plan's config: the run was not carried out as planned.
@@ -384,7 +386,9 @@ export function buildRunLog(record: ExperimentRecord, events: ExperimentEvent[],
       digest: serving?.digest ?? (isStub ? "stub" : "unknown"),
     },
     generation: {
+      profile,
       think: model.think ?? false,
+      prompt_count_rule: profileRule ? `prompt_eval_count = local count + ${profileRule.templateTokens} (${profileRule.source}); tolerance ${PROMPT_COUNT_RULE.tolerance}` : "not measured for this profile: no post-call truncation check",
       options: {
         num_ctx: model.contextLength ?? null,
         temperature: model.temperature ?? null,

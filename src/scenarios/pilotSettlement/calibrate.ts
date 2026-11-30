@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ChatMessage } from "../../llm/provider.js";
 import type { AdapterLogEntry } from "../../experiment/protocolAdapter.js";
-import { callSeed, finalUser, lastJsonObject, oracleMessages, PILOT_GENERATION, publicRules, systemPrompt, turnUser } from "./adapter.js";
+import { callSeed, finalUser, GENERATION_PROFILES, lastJsonObject, oracleMessages, publicRules, systemPrompt, turnUser, type GenerationProfile, type GenerationSettings } from "./adapter.js";
 import { pilotSettlementConfig } from "./config.js";
 import { bundleInstances } from "./family.js";
 import { AGENT_ID, AGENTS, ROLE_OF_ID, type RoleName } from "./task.js";
@@ -38,6 +38,8 @@ const names = (id: string) => ROLE_OF_ID[id] ?? id;
 export interface CalibrateOptions {
   baseUrl: string;
   model: string;
+  /** The generation profile the calls use (default thinking, the plan's). */
+  generation?: GenerationProfile;
   /** num_predict of the step-3 calls (default 512: enough thinking to compare eval_count, not a full generation). */
   step3NumPredict?: number;
   /** Also run the synthetic worst case (step 6, one full generation with num_predict 2560). */
@@ -97,7 +99,8 @@ export interface CalibrationReport {
   finishedAt: string;
   baseUrl: string;
   model: string;
-  generation: typeof PILOT_GENERATION;
+  profile: GenerationProfile;
+  generation: GenerationSettings;
   step1: {
     version: string | null;
     digest: string | null;
@@ -188,9 +191,10 @@ export async function calibrate(opts: CalibrateOptions): Promise<CalibrationRepo
   const root = opts.baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
   const timeoutMs = opts.timeoutMs ?? 15 * 60_000;
   const tokenizer = GgufBpeTokenizer.fromShowJson(opts.showVerboseFile ?? PILOT_MODEL_SHOW_FILE);
-  const gen = PILOT_GENERATION;
+  const profile: GenerationProfile = opts.generation ?? "thinking";
+  const gen = GENERATION_PROFILES[profile];
   const startedAt = new Date().toISOString();
-  const summary: string[] = [];
+  const summary: string[] = [`profile ${profile}: think ${gen.think}, temperature ${gen.temperature}, top_p ${gen.sampling.topP}, top_k ${gen.sampling.topK}, min_p ${gen.sampling.minP}`];
 
   async function call<T>(method: "GET" | "POST", route: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T | null; text: string }> {
     const res = await fetchFn(`${root}${route}`, {
@@ -212,7 +216,7 @@ export async function calibrate(opts: CalibrateOptions): Promise<CalibrationRepo
   const options = { num_ctx: gen.contextLength, temperature: gen.temperature, top_p: gen.sampling.topP, top_k: gen.sampling.topK, min_p: gen.sampling.minP, presence_penalty: gen.sampling.presencePenalty, repeat_penalty: gen.sampling.repeatPenalty };
 
   async function chat(messages: ChatMessage[], seed: number, numPredict: number): Promise<{ res: Awaited<ReturnType<typeof call<ChatResponse>>> }> {
-    const body = { model: opts.model, messages, stream: false, think: true, keep_alive: gen.keepAlive, options: { ...options, num_predict: numPredict, seed } };
+    const body = { model: opts.model, messages, stream: false, think: gen.think, keep_alive: gen.keepAlive, options: { ...options, num_predict: numPredict, seed } };
     return { res: await call<ChatResponse>("POST", "/api/chat", body) };
   }
 
@@ -431,6 +435,7 @@ export async function calibrate(opts: CalibrateOptions): Promise<CalibrationRepo
     finishedAt: new Date().toISOString(),
     baseUrl: opts.baseUrl,
     model: opts.model,
+    profile,
     generation: gen,
     step1,
     step2,

@@ -12,14 +12,48 @@ import { PilotParamsSchema, ProposalSchema } from "./evaluator.js";
 import { bundleInstances } from "./family.js";
 import { AGENT_ID, AGENTS, AMOUNT, DATA_ROLES, MILESTONE, ROLE_OF_ID, roleCard, stateHash, type RoleName, type SettlementState } from "./task.js";
 
-/** The plan's generation settings (pilot_config.yaml, generation:) a real endpoint must be given; the budget guard needs the window and the cap. */
-export const PILOT_GENERATION = {
-  temperature: 1,
-  maxOutputTokens: 2560,
-  contextLength: 8192,
-  keepAlive: "30m",
-  sampling: { topP: 0.95, topK: 20, minP: 0, presencePenalty: 0, repeatPenalty: 1 },
-} as const;
+/**
+ * The generation profiles (pilot_config.yaml, generation:) a real endpoint must be given, one per
+ * run; the budget guard needs the window and the cap. `thinking` is the plan's §3.3 setting (the
+ * Qwen3.8 model-card thinking mode); `non_thinking` is the 2026-11-30 variant under test — thinking
+ * off with the model card's non-thinking sampling — chosen by the decision rule of the change log:
+ * oracle on dev, then G2–G6, never a Complete / Ring difference. A profile's prompt_count_rule is
+ * measured at G2 step 3 (`pilot -- calibrate --generation …`); null until it is.
+ */
+export type GenerationProfile = "thinking" | "non_thinking";
+export interface GenerationSettings {
+  think: boolean;
+  temperature: number;
+  maxOutputTokens: number;
+  contextLength: number;
+  keepAlive: string;
+  sampling: { topP: number; topK: number; minP: number; presencePenalty: number; repeatPenalty: number };
+  /** The chat template's tokens the server adds to the count of the two messages (§3.7), once measured. */
+  promptCountRule: { templateTokens: number; source: string } | null;
+}
+export const GENERATION_PROFILES: Record<GenerationProfile, GenerationSettings> = {
+  thinking: {
+    think: true,
+    temperature: 1,
+    maxOutputTokens: 2560,
+    contextLength: 8192,
+    keepAlive: "30m",
+    sampling: { topP: 0.95, topK: 20, minP: 0, presencePenalty: 0, repeatPenalty: 1 },
+    promptCountRule: { templateTokens: 15, source: "calibration/2026-11-20-g2.json" },
+  },
+  non_thinking: {
+    think: false,
+    temperature: 0.7,
+    maxOutputTokens: 2560,
+    contextLength: 8192,
+    keepAlive: "30m",
+    sampling: { topP: 0.8, topK: 20, minP: 0, presencePenalty: 0, repeatPenalty: 1 },
+    promptCountRule: null,
+  },
+};
+export const GENERATION_PROFILE_NAMES = Object.keys(GENERATION_PROFILES) as GenerationProfile[];
+/** The plan's own profile; also the shared window / cap / keep_alive every profile has. */
+export const PILOT_GENERATION = GENERATION_PROFILES.thinking;
 
 /**
  * The pilot's protocol (Plan §2, §3.5, §3.6): every model input rendered
@@ -43,9 +77,11 @@ export const VISIBLE_MESSAGE_CAP_TOKENS = 200;
  * count below the expected one by more than the tolerance is a context truncation (§3.7 post-call check).
  */
 export const PROMPT_COUNT_RULE = { templateTokens: 15, tolerance: 0.01, ollamaVersion: "0.33.2", source: "calibration/2026-11-20-g2.json" } as const;
-/** Whether the server's prompt_eval_count falls short of the adapter's count under the rule. */
-export function promptCountShortfall(counted: number, reported: number): boolean {
-  const expected = counted + PROMPT_COUNT_RULE.templateTokens;
+/** Whether the server's prompt_eval_count falls short of the adapter's count under the profile's rule; null when the profile's rule is not measured yet. */
+export function promptCountShortfall(counted: number, reported: number, profile: GenerationProfile = "thinking"): boolean | null {
+  const rule = GENERATION_PROFILES[profile].promptCountRule;
+  if (!rule) return null;
+  const expected = counted + rule.templateTokens;
   return reported < expected * (1 - PROMPT_COUNT_RULE.tolerance);
 }
 export const LENGTH_REMINDER = "Your previous draft was too long. Write a shorter message of a few sentences.";
@@ -238,6 +274,8 @@ export const PilotProtocolParamsSchema = z
     /** Role names in speaking order, from the instance file. */
     speakingOrder: z.array(z.enum(AGENTS)).length(6).optional(),
     visibleMessageCapTokens: z.number().int().positive().default(VISIBLE_MESSAGE_CAP_TOKENS),
+    /** The generation profile the run must use on a real endpoint (GENERATION_PROFILES); recorded in the run log. */
+    generation: z.enum(["thinking", "non_thinking"]).default("thinking"),
     /**
      * An exploratory run outside the plan (the research demo's live run on another provider): the
      * plan's endpoint settings are not enforced, the counts are the pilot tokenizer's approximation,
@@ -295,19 +333,20 @@ export class PilotSettlementAdapter implements ProtocolAdapter {
     if (!exploratory && this.counter.kind !== "tokenizer" && config.agents.some((a) => a.model.provider !== "stub")) {
       problems.push("pilot-settlement: a run on a model needs the model's tokenizer (experiments/pilot-settlement/model/show-verbose.json); the adapter only has the approximate counter");
     }
+    const profile: GenerationProfile = params.success ? params.data.generation : "thinking";
     for (const a of config.agents) {
       const m = a.model;
       if (m.provider === "stub" || exploratory) continue;
-      const want = PILOT_GENERATION;
+      const want = GENERATION_PROFILES[profile];
       const wrong: string[] = [];
-      if (m.think !== true) wrong.push("think true");
+      if (m.think !== want.think) wrong.push(`think ${want.think}`);
       if (m.contextLength !== want.contextLength) wrong.push(`contextLength ${want.contextLength}`);
       if (m.maxOutputTokens !== want.maxOutputTokens) wrong.push(`maxOutputTokens ${want.maxOutputTokens}`);
       if (m.temperature !== want.temperature) wrong.push(`temperature ${want.temperature}`);
       if (m.keepAlive !== want.keepAlive) wrong.push(`keepAlive "${want.keepAlive}"`);
       for (const [k, v] of Object.entries(want.sampling)) if ((m.sampling as Record<string, number | undefined> | undefined)?.[k] !== v) wrong.push(`sampling.${k} ${v}`);
       if (m.seed !== undefined) wrong.push("no fixed seed (the adapter seeds every call)");
-      if (wrong.length) problems.push(`pilot-settlement: agent "${a.id}" must use the plan's generation settings: ${wrong.join(", ")}`);
+      if (wrong.length) problems.push(`pilot-settlement: agent "${a.id}" must use the "${profile}" generation profile: ${wrong.join(", ")}`);
     }
     if (config.scheduler.type === "round_robin" && config.scheduler.startAgentId !== undefined) problems.push("pilot-settlement: scheduler.startAgentId rotates the instance's speaking order: remove it");
     if (params.success && !control) {

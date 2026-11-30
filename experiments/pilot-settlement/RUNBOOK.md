@@ -189,6 +189,39 @@ whole output folder (`*.detector.json`, `extractions/`, `summary.json`). The
 summary prints the hedged share of fact items: above 10 % is spec issue S1
 (§8.3), to be raised, not fixed.
 
+## 8. The non-thinking variant (config_version 0.3.3-draft, decision rule in the change log)
+
+Every command takes `--generation non_thinking`; without it the plan's
+thinking profile runs. In this order:
+
+1. **Oracle on dev, the decision point** (G3 on the variant; 20 single
+   calls, a few minutes):
+
+   ```sh
+   npm run pilot -- pairs --kind controls --instances dev --generation non_thinking \
+     --endpoint lab-ollama --base-url http://localhost:11434 --model qwen3.8:27b \
+     --out ~/pilot-logs/controls-nothink-$(date +%F)
+   npm run pilot -- validate ~/pilot-logs/controls-nothink-*/*.json
+   ```
+
+   Bring the folder back; the oracle logs decide (≥ 0.90 overall, ≥ 0.80 in
+   every class). The public-only calls of the same pairs are the G4 check
+   of the variant for free.
+2. **The profile's counting rule** (G2 step 3 for the variant, about 5 minutes;
+   the chat template differs with thinking off, so the +15 of the thinking
+   profile must not be assumed):
+
+   ```sh
+   npm run pilot -- calibrate --generation non_thinking --base-url http://localhost:11434 \
+     --model qwen3.8:27b --out experiments/pilot-settlement/calibration/$(date +%F)-g2-nothink.json
+   ```
+
+   Bring the report back; the rule is written into the profile before any
+   dev pair runs (until then a run under the profile has no post-call
+   truncation check, and its log says so).
+3. If the oracle passed: §3, §4 (replicates 1 and 2) and §5 with
+   `--generation non_thinking`, into new folders; validate; bring back.
+
 ## 6. The rerun after the 2026-11-20 prompt change (config_version 0.3.2-draft)
 
 In this order, each after a `git pull` and `npm run build`:

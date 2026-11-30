@@ -61,6 +61,10 @@ describe("pilot settlement: the pair runner", () => {
     expect(ring.protocol?.replicate).toBe(2);
     expect(ring.agents.every((a) => a.model.provider === "openai-compatible" && a.model.think === true && a.model.contextLength === 8192 && a.model.maxOutputTokens === 2560)).toBe(true);
     expect(pairRunConfig("DEV-03", "complete", "lab-ollama", MODEL).communication).toBeUndefined(); // the complete graph is the default, normalized away
+    const nt = pairRunConfig("DEV-03", "ring", "lab-ollama", MODEL, 0, "non_thinking");
+    expect(nt.protocol?.params.generation).toBe("non_thinking");
+    expect(nt.agents.every((a) => a.model.think === false && a.model.temperature === 0.7 && a.model.sampling?.topP === 0.8 && a.model.maxOutputTokens === 2560)).toBe(true);
+    expect(ring.protocol?.params.generation).toBe("thinking");
   });
 
   it("runs a pair: preload, three snapshots, both runs, the logs with the snapshots in them", async () => {

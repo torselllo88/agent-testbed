@@ -4,10 +4,10 @@
  *
  *   npm run pilot -- export   (--batch <id> | --experiment <id>) --out <dir> [--db <dir>]
  *   npm run pilot -- validate <run_log.json>… [--python "<command>"]
- *   npm run pilot -- calibrate --base-url <url> --model <name> --out <file> [--worst-case] [--num-predict <n>]
+ *   npm run pilot -- calibrate --base-url <url> --model <name> --out <file> [--worst-case] [--num-predict <n>] [--generation thinking|non_thinking]
  *   npm run pilot -- pairs --instances dev|<id,id,…> --endpoint <name> --base-url <url> --model <name> --out <dir>
- *                        [--kind discussion|controls] [--replicate <n>] [--first alternating|complete|ring] [--db <dir>]
- *   npm run pilot -- determinism --logs <dev logs dir> --base-url <url> --model <name> --out <file> [--instance <id>]
+ *                        [--kind discussion|controls] [--generation thinking|non_thinking] [--replicate <n>] [--first alternating|complete|ring] [--db <dir>]
+ *   npm run pilot -- determinism --logs <dev logs dir> --base-url <url> --model <name> --out <file> [--instance <id>] [--generation thinking|non_thinking]
  *   npm run pilot -- detect --logs <logs dir> --base-url <url> --model <name> --out <dir> [--runs <id,id,…>] [--postprocess-only]
  *
  * export: one run log per run (schemas/run_log.schema.json of the bundle),
@@ -67,6 +67,7 @@ const { positionals, values } = parseArgs({
     replicate: { type: "string" },
     first: { type: "string", default: "alternating" },
     kind: { type: "string", default: "discussion" },
+    generation: { type: "string", default: "thinking" },
     logs: { type: "string" },
     instance: { type: "string" },
     runs: { type: "string" },
@@ -107,7 +108,8 @@ switch (positionals[0]) {
   }
   case "determinism": {
     if (!values.logs || !values["base-url"] || !values.model || !values.out) usage();
-    determinism({ logsDir: path.resolve(values.logs!), baseUrl: values["base-url"]!, model: values.model!, publicOnlyInstance: values.instance, log: (line) => console.error(line) })
+    if (!["thinking", "non_thinking"].includes(values.generation!)) usage();
+    determinism({ logsDir: path.resolve(values.logs!), baseUrl: values["base-url"]!, model: values.model!, publicOnlyInstance: values.instance, generation: values.generation as "thinking" | "non_thinking", log: (line) => console.error(line) })
       .then((report) => {
         const file = writeDeterminism(report, values.out!);
         console.log(`determinism report written to ${file}`);
@@ -127,13 +129,14 @@ switch (positionals[0]) {
     if (!(Number.isInteger(replicate) && replicate >= 0)) usage();
     if (!["alternating", "complete", "ring"].includes(values.first!)) usage();
     if (!["discussion", "controls"].includes(values.kind!)) usage();
+    if (!["thinking", "non_thinking"].includes(values.generation!)) usage();
     const db = openDb(values.db);
     const providers = createProviderRegistryFromEnv(registerBuiltinStubs(new StubProvider()));
     const evaluators = createEvaluatorRegistry();
     const service = new ExperimentService({ db, providers, evaluators });
     runPairs(
       { db, service },
-      { instances, endpoint: values.endpoint!, baseUrl: values["base-url"]!, model: values.model!, outDir: path.resolve(values.out!), replicate, first: values.first as "alternating" | "complete" | "ring", kind: values.kind as "discussion" | "controls", log: (line) => console.error(line) }
+      { instances, endpoint: values.endpoint!, baseUrl: values["base-url"]!, model: values.model!, outDir: path.resolve(values.out!), replicate, first: values.first as "alternating" | "complete" | "ring", kind: values.kind as "discussion" | "controls", generation: values.generation as "thinking" | "non_thinking", log: (line) => console.error(line) }
     )
       .then((pairs) => {
         const valid = pairs.filter((p) => p.outcome === "valid").length;
@@ -154,7 +157,8 @@ switch (positionals[0]) {
     if (!values["base-url"] || !values.model || !values.out) usage();
     const numPredict = values["num-predict"] !== undefined ? Number(values["num-predict"]) : undefined;
     if (numPredict !== undefined && !(Number.isInteger(numPredict) && numPredict > 0)) usage();
-    calibrate({ baseUrl: values["base-url"]!, model: values.model!, worstCase: values["worst-case"], step3NumPredict: numPredict, log: (line) => console.error(line) })
+    if (!["thinking", "non_thinking"].includes(values.generation!)) usage();
+    calibrate({ baseUrl: values["base-url"]!, model: values.model!, worstCase: values["worst-case"], step3NumPredict: numPredict, generation: values.generation as "thinking" | "non_thinking", log: (line) => console.error(line) })
       .then((report) => {
         const file = writeCalibration(report, values.out!);
         console.log(`calibration written to ${file}`);

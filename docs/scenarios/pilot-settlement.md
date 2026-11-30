@@ -71,9 +71,15 @@ instances in `tests/scenarios/pilotSettlement.test.ts`.
   sha256(`master|instance|call_type|round|speaker|replicate`), first 31 bits,
   master seed 20261120; the paired Complete and Ring calls of an instance
   share seeds. Public-only calls are keyed on the public prompt instead.
-- Generation settings of the plan (think on, temperature 1.0, top_p 0.95,
-  top_k 20, min_p 0, presence 0, repeat 1.0, `num_predict` 2560, `num_ctx`
-  8192, `keep_alive` 30m) are the scenario's: `temperature`,
+- Generation settings come as **profiles** (`GENERATION_PROFILES` in
+  `adapter.ts`, chosen by `protocol.params.generation`, default `thinking`):
+  the plan's `thinking` (think on, temperature 1.0, top_p 0.95, top_k 20,
+  min_p 0) and, since 2026-11-30 and under a decision rule recorded in the
+  change log, `non_thinking` (think off, temperature 0.7, top_p 0.8, top_k
+  20, min_p 0). Shared by both: presence 0, repeat 1.0, `num_predict` 2560,
+  `num_ctx` 8192, `keep_alive` 30m. The run log names the profile and its
+  counting rule; `pairs`, `calibrate` and `determinism` take
+  `--generation`. The plan's profile is the scenario's: `temperature`,
   `maxOutputTokens`, `sampling` and `keepAlive` stay through a `$models`
   switch; `think: true` and `contextLength: 8192` are set in the model choice
   (see the batch specs in `experiments/pilot-settlement/`). The adapter

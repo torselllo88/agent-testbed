@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { ChatMessage } from "../../llm/provider.js";
-import { PILOT_GENERATION, publicOnlyMessages, publicOnlySeed } from "./adapter.js";
+import { GENERATION_PROFILES, publicOnlyMessages, publicOnlySeed, type GenerationProfile } from "./adapter.js";
 import { bundleInstances } from "./family.js";
 import { judgeSnapshot, loadFreezeRecord, nvidiaSmiText, type FreezeRecord, type PsModel } from "./pairRunner.js";
 import type { EnvironmentSnapshot } from "./runLog.js";
@@ -27,6 +27,8 @@ export interface DeterminismOptions {
   logsDir: string;
   /** The instance whose public-only call is used (default DEV-01). */
   publicOnlyInstance?: string;
+  /** The generation profile of every call (default thinking, the plan's). */
+  generation?: GenerationProfile;
   /** How many discussion / final calls (plan: 3 and 2) and repeats (plan: 3). */
   discussionCalls?: number;
   finalCalls?: number;
@@ -54,6 +56,7 @@ export interface DeterminismReport {
   finishedAt: string;
   baseUrl: string;
   model: string;
+  profile: GenerationProfile;
   classification: "by call order (cache buster before every cold call; a warm call repeats the previous prompt)";
   /** The preload before the first snapshot (plan §3.2: `messages: []`, num_ctx 8192, keep_alive 30m, must answer done_reason "load"). */
   preload: { request: Record<string, unknown>; response: Record<string, unknown> | null; status: number; ok: boolean };
@@ -101,7 +104,8 @@ export async function determinism(opts: DeterminismOptions): Promise<Determinism
   const root = opts.baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
   const repeats = opts.repeats ?? 3;
   const timeoutMs = opts.timeoutMs ?? 15 * 60_000;
-  const gen = PILOT_GENERATION;
+  const profile: GenerationProfile = opts.generation ?? "thinking";
+  const gen = GENERATION_PROFILES[profile];
   const startedAt = new Date().toISOString();
 
   async function api<T>(method: "GET" | "POST", route: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T | null; text: string }> {
@@ -147,7 +151,7 @@ export async function determinism(opts: DeterminismOptions): Promise<Determinism
   }
   const options = { num_ctx: gen.contextLength, num_predict: gen.maxOutputTokens, temperature: gen.temperature, top_p: gen.sampling.topP, top_k: gen.sampling.topK, min_p: gen.sampling.minP, presence_penalty: gen.sampling.presencePenalty, repeat_penalty: gen.sampling.repeatPenalty };
   async function chat(messages: ChatMessage[], seed: number): Promise<ChatResponse> {
-    const r = await api<ChatResponse>("POST", "/api/chat", { model: opts.model, messages, stream: false, think: true, keep_alive: gen.keepAlive, options: { ...options, seed } });
+    const r = await api<ChatResponse>("POST", "/api/chat", { model: opts.model, messages, stream: false, think: gen.think, keep_alive: gen.keepAlive, options: { ...options, seed } });
     if (!r.ok || !r.data) throw new Error(`/api/chat failed: HTTP ${r.status}: ${r.text.slice(0, 300)}`);
     return r.data;
   }
@@ -206,11 +210,11 @@ export async function determinism(opts: DeterminismOptions): Promise<Determinism
   const allIdentical = calls.every((c) => c.identical.cold && c.identical.warm);
   const pass = preload.ok && snapshotsNormal && allIdentical && calls.length === items.length;
   const summary = [
-    `G6 determinism: ${calls.length} calls × ${repeats} cold + ${repeats} warm; content identical within state: ${calls.filter((c) => c.identical.cold && c.identical.warm).length}/${calls.length}; across states: ${calls.filter((c) => c.identical.acrossStates).length}/${calls.length}; preload ${preload.ok ? "ok" : "FAILED"}, snapshots ${snapshotsNormal ? "normal" : "ABNORMAL"}: ${pass ? "pass" : "FAIL"}`,
+    `G6 determinism (profile ${profile}): ${calls.length} calls × ${repeats} cold + ${repeats} warm; content identical within state: ${calls.filter((c) => c.identical.cold && c.identical.warm).length}/${calls.length}; across states: ${calls.filter((c) => c.identical.acrossStates).length}/${calls.length}; preload ${preload.ok ? "ok" : "FAILED"}, snapshots ${snapshotsNormal ? "normal" : "ABNORMAL"}: ${pass ? "pass" : "FAIL"}`,
     ...calls.map((c) => `  ${c.id}: cold ${c.identical.cold ? "same" : "DIFFERS"}, warm ${c.identical.warm ? "same" : "DIFFERS"}, across ${c.identical.acrossStates ? "same" : "differs"}; eval ${c.results.map((r) => r.evalCount).join("/")}`),
   ];
   for (const line of summary) log(line);
-  return { schema: "pilot-settlement/determinism/1", startedAt, finishedAt: new Date().toISOString(), baseUrl: opts.baseUrl, model: opts.model, classification: "by call order (cache buster before every cold call; a warm call repeats the previous prompt)", preload, snapshots, snapshotsNormal, calls, pass, summary };
+  return { schema: "pilot-settlement/determinism/1", startedAt, finishedAt: new Date().toISOString(), baseUrl: opts.baseUrl, model: opts.model, profile, classification: "by call order (cache buster before every cold call; a warm call repeats the previous prompt)", preload, snapshots, snapshotsNormal, calls, pass, summary };
 }
 
 export function writeDeterminism(report: DeterminismReport, file: string): string {

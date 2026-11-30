@@ -25,7 +25,7 @@ import type { ExperimentService } from "../../experiment/service.js";
 import type { Db } from "../../persistence/db.js";
 import { EventRepository } from "../../persistence/eventRepository.js";
 import { ExperimentRepository } from "../../persistence/experimentRepository.js";
-import { PILOT_GENERATION } from "./adapter.js";
+import { GENERATION_PROFILES, PILOT_GENERATION, type GenerationProfile } from "./adapter.js";
 import { pilotSettlementConfig } from "./config.js";
 import { bundleInstances } from "./family.js";
 import { buildRunLog, writeRunLog, type EnvironmentSnapshot, type SnapshotMoment } from "./runLog.js";
@@ -107,6 +107,8 @@ export interface PairRunnerOptions {
   instances: string[];
   /** Discussion pairs (Complete, Ring — the default) or controls pairs (oracle, public-only; plan §12 step 9, gates G3 / G4). */
   kind?: PairKind;
+  /** The generation profile of every run (default thinking, the plan's). */
+  generation?: GenerationProfile;
   /** The endpoint name of the Ollama server in the provider registry (e.g. "lab-ollama") and its URL for preload and snapshots. */
   endpoint: string;
   baseUrl: string;
@@ -150,6 +152,7 @@ export interface PairExecution {
 export interface PairRecord {
   instance: string;
   kind: PairKind;
+  generation: GenerationProfile;
   replicate: number;
   order: [RunKind, RunKind];
   executions: PairExecution[];
@@ -157,16 +160,17 @@ export interface PairRecord {
 }
 
 /** The pilot config of an instance under a topology — or as a control call (`$solo` full / public) — on the Ollama endpoint, as the batch specs build it. */
-export function pairRunConfig(instance: string, run: RunKind, endpoint: string, model: string, replicate = 0): ExperimentConfig {
+export function pairRunConfig(instance: string, run: RunKind, endpoint: string, model: string, replicate = 0, generation: GenerationProfile = "thinking"): ExperimentConfig {
   const base = pilotSettlementConfig(instance);
   const ring = (base.protocol!.params.ringPositions as RoleName[]).map((r) => AGENT_ID[r]);
+  const gen = GENERATION_PROFILES[generation];
   const withModel = {
     ...base,
-    protocol: { ...base.protocol!, replicate },
+    protocol: { ...base.protocol!, replicate, params: { ...base.protocol!.params, generation } },
     communication: run === "ring" ? { topology: { type: "ring", order: ring } } : { topology: { type: "complete" } },
     agents: base.agents.map((a) => ({
       ...a,
-      model: { ...a.model, provider: "openai-compatible", endpoint, model, structuredOutput: "prompt", think: true, contextLength: PILOT_GENERATION.contextLength },
+      model: { ...a.model, provider: "openai-compatible", endpoint, model, structuredOutput: "prompt", think: gen.think, temperature: gen.temperature, maxOutputTokens: gen.maxOutputTokens, keepAlive: gen.keepAlive, sampling: gen.sampling, contextLength: gen.contextLength },
     })),
   };
   if (run === "oracle" || run === "public_only") return parseExperimentConfig(decideAlone(withModel as unknown as Record<string, unknown>, run === "oracle" ? "full" : "public"));
@@ -185,6 +189,7 @@ export async function runPairs(deps: PairRunnerDeps, opts: PairRunnerOptions): P
   const record = opts.record ?? loadFreezeRecord();
   const root = opts.baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
   const replicate = opts.replicate ?? 0;
+  const generation: GenerationProfile = opts.generation ?? "thinking";
   const maxReexecutions = opts.maxReexecutions ?? 2;
   const waitPollMs = opts.waitPollMs ?? 60_000;
   const waitTimeoutMs = opts.waitTimeoutMs ?? 2 * 3_600_000;
@@ -244,7 +249,7 @@ export async function runPairs(deps: PairRunnerDeps, opts: PairRunnerOptions): P
   }
 
   async function runOne(instance: string, topology: RunKind): Promise<{ experimentId: string; outcome: string | null }> {
-    const config = pairRunConfig(instance, topology, opts.endpoint, opts.model, replicate);
+    const config = pairRunConfig(instance, topology, opts.endpoint, opts.model, replicate, generation);
     const { runner, done } = deps.service.start({ config });
     log(`  run ${instance} ${topology}: experiment ${runner.id}`);
     await done;
@@ -270,11 +275,11 @@ export async function runPairs(deps: PairRunnerDeps, opts: PairRunnerOptions): P
   opts.instances.forEach((instance, index) => {
     const firstIsA = opts.first === "complete" ? true : opts.first === "ring" ? false : index % 2 === 0;
     const order: [RunKind, RunKind] = firstIsA ? [runs[0], runs[1]] : [runs[1], runs[0]];
-    records.push({ instance, kind, replicate, order, executions: [], outcome: "environment_deviation" });
+    records.push({ instance, kind, generation, replicate, order, executions: [], outcome: "environment_deviation" });
   });
 
   for (const pair of records) {
-    log(`pair ${pair.instance}${replicate ? ` (replicate ${replicate})` : ""}: ${pair.order.join(" then ")}`);
+    log(`pair ${pair.instance}${replicate ? ` (replicate ${replicate})` : ""}: ${pair.order.join(" then ")} · profile ${generation}`);
     for (let attempt = 0; attempt <= maxReexecutions; attempt++) {
       if (attempt > 0) {
         log(`  re-execution ${attempt} of ${maxReexecutions}: waiting for a normal environment`);

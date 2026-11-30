@@ -575,3 +575,38 @@ of the page would miss:
   the instance page says how many earlier live runs it has.
 - "About & demo" left the sidebar (still at `#/demo`); the sidebar leads
   with the research demo and the live runs.
+
+## 2026-11-30 — generation profiles: the non-thinking variant under a decision rule (config_version 0.3.3-draft)
+
+Agreed with the co-authors (thread of 2026-11-30): thinking makes the runs
+slow (about 9 min Complete, 15 min Ring; about 16 GPU hours for the 80 pilot
+runs), so a variant without thinking is tried first. Decision rule, in this
+order and never on a Complete / Ring difference:
+
+1. oracle on the dev instances without thinking; ≥ 0.90 overall and ≥ 0.80
+   in every class → G2–G6 are repeated under the variant and, if all pass,
+   the `non_thinking` profile is frozen;
+2. otherwise a hybrid — discussion without thinking, thinking on the final
+   Operations call — is tried next (not built yet: it needs per-call
+   generation settings in the adapter, runner and provider);
+3. thinking tokens stay in the logs in every case (they have since
+   2026-11-20: `thinking_tokens` per attempt and the thinking file).
+
+Implemented:
+
+- `GENERATION_PROFILES` in the adapter: `thinking` (the plan's §3.3) and
+  `non_thinking` (think off; temperature 0.7, top_p 0.8, top_k 20, min_p 0
+  — the Qwen model card's non-thinking sampling). `protocol.params.generation`
+  picks the profile; the adapter requires exactly that profile's settings on
+  a real endpoint (mixed settings are refused). The run log's `generation`
+  block carries `profile` and the profile's `prompt_count_rule`.
+- The post-call truncation check is per profile: the thinking profile keeps
+  its measured +15; the `non_thinking` rule is null until measured (`pilot
+  -- calibrate --generation non_thinking`, G2 step 3 — the chat template
+  differs with thinking off), and until then a run under that profile has
+  no post-call check and says so in its log.
+- `pairs`, `calibrate`, `determinism` take `--generation`; the pair record
+  names the profile. `pilot_config.yaml`: `generation.profiles` with the
+  rule, config_version 0.3.3-draft, manifest recomputed.
+- RUNBOOK §8: the order on the node — oracle (the decision point), the
+  profile's counting rule, then G2–G6 under the variant.

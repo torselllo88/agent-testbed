@@ -67,6 +67,40 @@ and to the view. API: `GET /api/pilot-demo/live`, `POST /api/pilot-demo/live`,
 [src/persistence/pilotLiveRepository.ts](../src/persistence/pilotLiveRepository.ts)).
 Without OpenRouter the page says the live run is not offered.
 
+## Internal workbench
+
+Two uses of the same web UI are kept apart: the public demo (Railway, for
+outsiders) and the internal workbench (a laptop, or a tunnel to the node,
+for the people doing the pilot). The workbench is off unless the server
+starts with `TESTBED_WORKBENCH=1`; it then reads and writes the pilot logs
+directory (`PILOT_LOGS_DIR`, default `../pilot-logs-2` beside the project)
+and adds its pages to the sidebar before the public demo. Nothing in it runs
+a model: the runs, the detector and the draw are the CLI's (RUNBOOK); the
+workbench is for the work on their files.
+
+### G7 annotation
+
+`#/pilot/g7`: the validation set's annotation (RUNBOOK §9, plan §8.4–8.5).
+Pick a draw (a folder `g7/<draw>/` with the `sample.json` that `pilot -- g7
+sample` wrote), a half, and your name — the name is the file name:
+`<half>.<name>.json` in the draw's folder, the same file `pilot -- g7 score`
+and `agreement` read. The first *Open* shows the detector's draft; the first
+*Done* writes your file (the draft is never overwritten). The message list
+shows what is done; the editor shows the message, its claims as rows (type,
+the fields of that type, support, hedged, the span, the phenomena as chips),
+buttons to add a claim of each kind, notes, and *Context*: the sender's
+private information (its role card) and every message it had sent or
+received before the turn, for the support judgement. *Reset to draft* brings
+the detector's version of the message back. *Done — save & next* marks the
+message as yours and writes the whole file; the status line shows how many
+are done and when the file was saved. Below: the §8.5 score of your file
+(annotated messages only) and the agreement with another annotator's file,
+with the messages to adjudicate as links. The adjudicated file is saved under
+the name `gold`. Served by `GET/PUT /api/pilot/g7/…` from
+[src/scenarios/pilotSettlement/detector/annotationStore.ts](../src/scenarios/pilotSettlement/detector/annotationStore.ts);
+page [src/gui/public/pages/pilotG7.js](../src/gui/public/pages/pilotG7.js).
+Without the workbench every `/api/pilot/g7` route answers 404.
+
 ## Scenario library
 
 Built-in scenarios come first, then your own. Each card has **Run**, **Edit**

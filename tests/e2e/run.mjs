@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Browser end-to-end checks: starts two keyless testbed servers (one plain, one behind OPERATOR_TOKEN) on free
-// ports with throw-away databases, a headless Chrome, then runs every suite in tests/e2e/suites and the reference
+// ports with throw-away databases (the plain one with the internal workbench over a throw-away pilot logs directory),
+// a headless Chrome, then runs every suite in tests/e2e/suites and the reference
 // room adapter (src/cli/roomMock.ts). Never reads your .env keys, never calls a real provider.
 //
 //   npm run test:e2e                 all suites
@@ -152,8 +153,20 @@ async function main() {
   const fakeModels = spawn(process.execPath, ["--import", "tsx", "tests/helpers/fakeOpenAiServer.ts", "--port", String(modelPort)], { cwd: ROOT, stdio: "ignore" });
   children.push(fakeModels);
 
+  // The internal workbench on the plain server: a G7 draw from the research demo's dataset in a throw-away pilot logs directory.
+  const pilotLogs = tempDir("pilot-logs");
+  const drawn = spawnSync(
+    process.execPath,
+    ["--import", "tsx", "src/cli/pilot.ts", "g7", "sample", "--logs", "experiments/pilot-settlement/demo/dev-runs", "--detector", "experiments/pilot-settlement/demo/detector", "--out", path.join(pilotLogs, "g7", "draw-1"), "--seed", "20261201"],
+    { cwd: ROOT, encoding: "utf8" }
+  );
+  if (drawn.status !== 0) throw new Error(`G7 draw for the workbench failed:
+${drawn.stdout}${drawn.stderr}`);
+
   const servers = [
     startServer("server", {
+      TESTBED_WORKBENCH: "1",
+      PILOT_LOGS_DIR: pilotLogs,
       OPENAI_COMPATIBLE_ENDPOINTS: "lab-fake",
       OPENAI_COMPATIBLE_LAB_FAKE_BASE_URL: `http://127.0.0.1:${modelPort}/v1`,
       DATA_DIR: tempDir("data"),

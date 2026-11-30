@@ -203,7 +203,7 @@ describe("pilot settlement: the pair runner", () => {
     // Stop rule: more excluded pairs than allowed (a failed preload each time, no re-executions).
     server.respondWith({ status: 500 });
     await expect(runPairs(deps(), { ...base(path.join(outRoot, "stop-excl")), instances: ["DEV-06", "DEV-07"], maxReexecutions: 0, maxExcludedPairs: 0 })).rejects.toThrow(/1 excluded pairs, more than 0/);
-  });
+  }, 20_000); // several fake pairs in a row: about a second alone, more under the whole suite
 
   it("stops the pilot on a digest change", async () => {
     const outDir = path.join(outRoot, "stop");

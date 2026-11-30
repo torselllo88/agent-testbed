@@ -28,7 +28,7 @@ import { EventRepository } from "../persistence/eventRepository.js";
 import { ExperimentRepository, type ExperimentRecord } from "../persistence/experimentRepository.js";
 import { ExposureRepository } from "../persistence/exposureRepository.js";
 import { ReadOnlyScenarioError, ScenarioRepository, type ScenarioRecord } from "../persistence/scenarioRepository.js";
-import { BUILTIN_SCENARIOS, DEMO, demoFacts, loadPilotDemoDataset, PILOT_DEMO_METHODS, pilotDemoBatchSummary, pilotDemoInstances, pilotDemoInstanceView, PilotLiveDemoService, pilotLiveEstimateUsd, type PilotLiveModels } from "../scenarios/index.js";
+import { BUILTIN_SCENARIOS, DEMO, demoFacts, loadPilotDemoDataset, PILOT_DEMO_METHODS, PilotAnnotationBodySchema, PilotAnnotationError, PilotAnnotationStore, pilotDemoBatchSummary, pilotDemoInstances, pilotDemoInstanceView, type PilotG7Half, PilotLiveDemoService, pilotLiveEstimateUsd, type PilotLiveModels } from "../scenarios/index.js";
 import { SCHEDULER_TYPES } from "../scheduling/index.js";
 import { decodeRouteParam, HttpError, readJsonBody, requestUrl, requireJsonContentType, sendJson, serveStatic } from "./http.js";
 
@@ -61,6 +61,11 @@ export interface AppDeps {
   pilotDemoLive?: PilotLiveModels | null;
   /** The live-run sessions (created from db/service/providers when omitted). */
   pilotLive?: PilotLiveDemoService;
+  /**
+   * The internal workbench (TESTBED_WORKBENCH=1): the G7 annotation page over the draws under
+   * `<pilotLogsDir>/g7/`. Omitted = the workbench routes answer 404 and the sidebar does not show them.
+   */
+  workbench?: { pilotLogsDir: string };
 }
 
 interface RouteContext {
@@ -170,6 +175,17 @@ function experimentSummary(e: ExperimentRecord, running: boolean) {
 }
 
 /** Whether the demo runs on real models: OpenRouter is configured. */
+const annotationStores = new WeakMap<AppDeps, PilotAnnotationStore>();
+/** The workbench's annotation store, or 404 when the workbench is off. */
+function annotationStore(deps: AppDeps): PilotAnnotationStore {
+  if (!deps.workbench) throw new HttpError(404, "the internal workbench is not enabled on this server (TESTBED_WORKBENCH=1)");
+  let store = annotationStores.get(deps);
+  if (!store) {
+    store = new PilotAnnotationStore(deps.workbench.pilotLogsDir);
+    annotationStores.set(deps, store);
+  }
+  return store;
+}
 function demoLive(deps: AppDeps): boolean {
   return deps.providers.status().some((p) => p.id === "openrouter" && p.configured);
 }
@@ -225,6 +241,7 @@ const ROUTES: Route[] = [
         languages: { suggested: COMMON_LANGUAGES, authoredProtocol: AUTHORED_PROTOCOL_LANGUAGES },
         humanInteraction: { profiles: HUMAN_INTERACTION_PROFILES },
         runningExperiments: deps.service.runningIds(),
+        workbench: Boolean(deps.workbench),
       }),
   },
 
@@ -353,6 +370,51 @@ const ROUTES: Route[] = [
       const overrides: RunOverrides = { language: DEMO.language, ...(demoLive(ctx.deps) ? { models: DEMO.liveModels } : {}) };
       startExperiment(ctx, scenario.config, scenario, overrides);
     },
+  },
+
+  // ------------------------------------------------------------ internal workbench: G7 annotation (docs/web-ui.md, RUNBOOK §9)
+  {
+    method: "GET",
+    pattern: /^\/api\/pilot\/g7$/,
+    handle: ({ res, deps }) => sendJson(res, 200, { draws: annotationStore(deps).listDraws() }),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^\\/api\\/pilot\\/g7\\/${ID}\\/(tuning|held_out)$`),
+    handle: ({ res, deps, params, url }) => {
+      const annotator = url.searchParams.get("annotator") ?? "draft";
+      const r = annotationStore(deps).read(decodeRouteParam(params[0]!), params[1] as PilotG7Half, annotator);
+      sendJson(res, 200, { draw: decodeRouteParam(params[0]!), half: params[1], annotator, ...r });
+    },
+  },
+  {
+    method: "PUT",
+    pattern: new RegExp(`^\\/api\\/pilot\\/g7\\/${ID}\\/(tuning|held_out)\\/${ID}$`),
+    handle: async ({ req, res, deps, params }) => {
+      const store = annotationStore(deps);
+      const { messages } = await body(req, PilotAnnotationBodySchema);
+      sendJson(res, 200, store.write(decodeRouteParam(params[0]!), params[1] as PilotG7Half, decodeRouteParam(params[2]!), messages));
+    },
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^\\/api\\/pilot\\/g7\\/${ID}\\/(tuning|held_out)\\/score$`),
+    handle: ({ res, deps, params, url }) => sendJson(res, 200, annotationStore(deps).score(decodeRouteParam(params[0]!), params[1] as PilotG7Half, url.searchParams.get("annotator") ?? "draft")),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^\\/api\\/pilot\\/g7\\/${ID}\\/(tuning|held_out)\\/agreement$`),
+    handle: ({ res, deps, params, url }) => {
+      const a = url.searchParams.get("a");
+      const b = url.searchParams.get("b");
+      if (!a || !b) throw new HttpError(400, "agreement needs ?a=<annotator>&b=<annotator>");
+      sendJson(res, 200, annotationStore(deps).agreement(decodeRouteParam(params[0]!), params[1] as PilotG7Half, a, b));
+    },
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^\\/api\\/pilot\\/g7\\/${ID}\\/context\\/${ID}$`),
+    handle: ({ res, deps, params }) => sendJson(res, 200, annotationStore(deps).context(decodeRouteParam(params[0]!), decodeRouteParam(params[1]!))),
   },
 
   // ------------------------------------------------------------ research demo (the pilot's dev runs as a replay; docs/scenarios/pilot-settlement.md)
@@ -746,6 +808,7 @@ const ROUTES: Route[] = [
 
 function errorStatusAndMessage(err: unknown): { status: number; body: Record<string, unknown> } {
   if (err instanceof HttpError) return { status: err.status, body: { error: err.message, ...(err.code ? { code: err.code } : {}) } };
+  if (err instanceof PilotAnnotationError) return { status: err.status, body: { error: err.message } };
   if (err instanceof InteractionError) return { status: err.status, body: { error: err.message } };
   if (err instanceof ConfigValidationError) {
     return { status: 400, body: { error: err.message, problems: err.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`) } };

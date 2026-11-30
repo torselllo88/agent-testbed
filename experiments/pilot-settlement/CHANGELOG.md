@@ -685,3 +685,27 @@ Implemented:
 - Tested on a scratch copy of the bundle: dry run touches nothing; the
   write leaves a manifest that verifies and no FILL_AT_FREEZE behind.
 - Still the author's act: RUNBOOK §11.
+
+## 2026-11-30 — Internal workbench: the G7 annotation page
+
+- Two uses of the web UI kept apart: the public demo (Railway) and the
+  internal workbench (`TESTBED_WORKBENCH=1`, a laptop or a tunnel to the
+  node), which reads and writes the pilot logs directory (`PILOT_LOGS_DIR`,
+  default `../pilot-logs-2`). Off by default; its routes answer 404 and its
+  sidebar entries do not appear without it. Nothing in it runs a model.
+- `#/pilot/g7` — the validation set's annotation in the browser over the
+  draws `pilot -- g7 sample` wrote: draw, half and annotator name (the file
+  name, `<half>.<name>.json`, the same file `g7 score` and `g7 agreement`
+  read); the detector's draft as the starting point, never overwritten; a
+  claim editor with the fields of each claim type, support, hedged, span and
+  the phenomena as chips; the message's context (the sender's role card and
+  what it had sent or received before the turn); reset to draft; the §8.5
+  score of the saved file and the agreement with another annotator, with the
+  messages to adjudicate as links.
+- `pilot -- g7 sample` now records the source directories relative to the
+  draw directory (the draw moves with the logs folder; no machine's path in
+  the file). The server resolves them against the draw directory, the pilot
+  logs directory, then the working directory.
+- Tested: the API on a draw from the demo dataset (listing, draft and file,
+  validation, context, score, agreement, 404 without the workbench) and the
+  page in Chrome (e2e suite `g7`).

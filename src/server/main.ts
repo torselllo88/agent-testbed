@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import fs from "node:fs";
 import { env } from "../config/env.js";
 import { OpenRouterModelCatalog } from "../llm/openRouterModels.js";
 import { createProviderRegistryFromEnv } from "../llm/registry.js";
@@ -79,6 +80,7 @@ const server = createApp({
   openRouterModels: new OpenRouterModelCatalog(env.openRouter.baseUrl),
   operatorToken: env.operatorToken,
   externalApi: externalOnMain ? externalRequestHandler({ rooms, token: env.externalApi.token! }) : undefined,
+  workbench: env.workbench ? { pilotLogsDir: env.pilotLogsDir } : undefined,
 });
 
 const publicBind = env.host === "0.0.0.0" || env.host === "::";
@@ -96,6 +98,7 @@ if (env.platform && publicBind && !env.hostExplicit && !env.operatorToken) {
 server.listen(env.port, env.host, () => {
   console.log(`Agent testbed listening on ${env.host}:${env.port}${env.platform ? ` (${env.platform})` : ""}`);
   if (env.publicDomain) console.log(`Public URL: https://${env.publicDomain}`);
+  if (env.workbench) console.log(`Internal workbench: on — pilot logs directory ${env.pilotLogsDir}${fs.existsSync(env.pilotLogsDir) ? "" : " (does not exist yet)"}`);
   else if (!publicBind) console.log(`Open http://${env.host === "127.0.0.1" ? "localhost" : env.host}:${env.port}`);
   console.log(`Operator authentication: ${env.operatorToken ? "on (OPERATOR_TOKEN)" : "off"}${env.allowedHosts.length ? ` · also serving host names: ${env.allowedHosts.join(", ")}` : ""}`);
   const configured = providers

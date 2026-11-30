@@ -686,3 +686,36 @@ span.research-agent { cursor: default; }
 .research-step.hedged { border-left-color: var(--neutral); opacity: 0.8; }
 .research-span { flex-basis: 100%; font-size: 13px; color: var(--muted); }
 .research-kv { grid-template-columns: 170px 1fr; }
+
+/* ---- G7 annotation (internal workbench) ---- */
+.g7-toolbar { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; }
+.g7-toolbar .field { margin-bottom: 0; }
+.g7-toolbar .g7-status { flex: 1; min-width: 200px; }
+.g7-layout { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.g7-list-card { padding: 6px; max-height: 80vh; overflow-y: auto; }
+.g7-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.g7-item { padding: 8px 10px; border-radius: 6px; cursor: pointer; border-left: 3px solid transparent; }
+.g7-item:hover { background: var(--bg); }
+.g7-item.active { background: var(--sidebar-active-bg); border-left-color: var(--accent); }
+.g7-item.done .g7-item-id { color: var(--muted); }
+.g7-item-id { font-weight: 600; font-size: 13px; margin-right: 8px; }
+.g7-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.g7-text { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border-left: 3px solid var(--accent); padding: 10px 12px; border-radius: 0 6px 6px 0; margin-bottom: 12px; }
+.g7-context { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; }
+.g7-context.hidden { display: none; }
+.g7-context pre { white-space: pre-wrap; margin: 4px 0 8px; font-size: 13px; }
+.g7-context .msg.sent { border-left-color: var(--accent); }
+.g7-claim { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; background: var(--surface); }
+.g7-claim-head { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+.g7-claim-head .field { margin-bottom: 0; min-width: 110px; }
+.g7-claim-head .check { margin: 0 0 6px; }
+.g7-remove { padding: 4px 10px; margin-left: auto; margin-bottom: 2px; }
+.g7-span { margin: 10px 0 6px; }
+.g7-span input { width: 100%; }
+.g7-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font-size: 12px; padding: 3px 10px; border-radius: 100px; background: var(--neutral-bg); border-color: transparent; color: var(--muted); }
+.chip.active { background: var(--accent); color: var(--accent-contrast); }
+.g7-add { margin-bottom: 12px; }
+.g7-panels { margin-top: 16px; }
+.g7-metrics { width: 100%; font-size: 13px; margin-top: 8px; }
+@media (max-width: 900px) { .g7-layout { grid-template-columns: 1fr; } }

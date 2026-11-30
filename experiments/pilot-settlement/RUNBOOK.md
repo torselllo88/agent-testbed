@@ -240,7 +240,12 @@ output of the frozen configuration.
    `tuning.draft.json` / `held_out.draft.json` (the annotation files, with
    the detector's claims as a draft) and `tuning.sheet.md` / `held_out.sheet.md`
    (the messages to read).
-2. **Annotate.** Each annotator copies the draft (`held_out.<name>.json`),
+2. **Annotate.** In the browser: start the testbed with
+   `TESTBED_WORKBENCH=1 PILOT_LOGS_DIR=<the pilot logs dir> npm start` (the
+   draw must be under `<dir>/g7/`), open *G7 annotation* in the sidebar, pick
+   the draw, the half and your name; the page writes `<half>.<name>.json`
+   and gives each message's context (docs/web-ui.md, "Internal workbench").
+   By hand: each annotator copies the draft (`held_out.<name>.json`),
    corrects every message's claims and sets `annotator` to their name. One
    claim per statement, as Exposure & Instance Metadata v1.4 defines them:
    - `base`: `fact` (one of the ten ids), `value` (true / false / accepted /

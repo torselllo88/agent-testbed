@@ -138,7 +138,10 @@ switch (positionals[0]) {
       if (!Number.isInteger(seed) || seed < 0) usage();
       const all = candidates(path.resolve(values.logs!), path.resolve(values.detector!));
       const d = draw(all, { seed });
-      const { sample, files } = writeDraw(d, path.resolve(values.out!), { logsDir: path.resolve(values.logs!), detectorDir: path.resolve(values.detector!) });
+      // The source directories are recorded relative to the draw directory: the draw moves with the logs folder, and no machine's path ends up in the file.
+      const outDir = path.resolve(values.out!);
+      const rel = (p: string) => path.relative(outDir, path.resolve(p)).split(path.sep).join("/") || ".";
+      const { sample, files } = writeDraw(d, outDir, { logsDir: rel(values.logs!), detectorDir: rel(values.detector!) });
       console.log(`${all.length} candidate messages; tuning ${d.tuning.length}, held-out ${d.held_out.length} (seed ${seed})`);
       for (const half of ["tuning", "held_out"] as const) {
         console.log(`${half}: ${Object.entries(d.coverage[half]).map(([p, n]) => `${p} ${n}`).join(", ")}`);

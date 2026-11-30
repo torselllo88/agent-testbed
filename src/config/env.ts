@@ -93,6 +93,14 @@ function parseIntEnv(value: string | undefined, fallback: number): number {
 export const env = {
   projectRoot,
   dataDir: process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(projectRoot, "data"),
+  /**
+   * The internal workbench (TESTBED_WORKBENCH=1): the G7 annotation page and the other pages that
+   * read and write a pilot logs directory on this machine. For a laptop (or a tunnel to the node),
+   * never for the public demo — it serves files from PILOT_LOGS_DIR.
+   */
+  workbench: ["1", "true", "yes"].includes((process.env.TESTBED_WORKBENCH ?? "").trim().toLowerCase()),
+  /** The pilot logs directory the workbench reads (draws under <dir>/g7/, run logs, detector output). Default: ../pilot-logs-2 beside the project. */
+  pilotLogsDir: process.env.PILOT_LOGS_DIR ? path.resolve(process.env.PILOT_LOGS_DIR) : path.resolve(projectRoot, "..", "pilot-logs-2"),
   openRouter: {
     apiKey: process.env.OPENROUTER_API_KEY || undefined,
     baseUrl: process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1",

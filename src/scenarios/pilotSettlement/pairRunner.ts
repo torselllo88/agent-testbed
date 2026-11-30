@@ -16,6 +16,7 @@
  * the pair is done, with the pair's snapshots and preload in them.
  */
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,7 +54,24 @@ export function loadFreezeRecord(file: string = PILOT_FREEZE_RECORD_FILE): Freez
   return r as FreezeRecord;
 }
 
-/** The pilot is stopped: a version or digest change (§11), never continued automatically. */
+/**
+ * The pilot's order of execution (plan §12 step 8, pilot_config.yaml runs.order_of_execution): "instances in a fixed
+ * random order (seed 20261121)". The bundle leaves the procedure open; the testbed's rule, proposed to the authors:
+ * the instance ids sorted by sha256("<seed>|<instance_id>") — a hash order, reproducible in any language without a
+ * shared PRNG, in the spirit of tools/seeds.py. The first topology alternates by position (Complete first at even
+ * positions), as the pair runner does for every list.
+ */
+export const PILOT_ORDER_SEED = 20261121;
+export function pilotInstanceOrder(ids: readonly string[], seed: number = PILOT_ORDER_SEED): string[] {
+  const key = (id: string) => createHash("sha256").update(`${seed}|${id}`, "utf8").digest("hex");
+  return [...ids].sort((a, b) => key(a).localeCompare(key(b)) || a.localeCompare(b));
+}
+/** The 40 pilot instances in the pilot's order. */
+export function pilotInstances(seed: number = PILOT_ORDER_SEED): string[] {
+  return pilotInstanceOrder(Object.keys(bundleInstances()).filter((id) => id.startsWith("P-")), seed);
+}
+
+/** The pilot is stopped: a version or digest change, a context truncation, an agent-system failure, too many excluded pairs (§11) — never continued automatically. */
 export class PilotStopped extends Error {
   constructor(message: string) {
     super(message);
@@ -128,6 +146,12 @@ export interface PairRunnerOptions {
   log?: (line: string) => void;
   /** Called after every snapshot (tests). */
   onSnapshot?: (snapshot: EnvironmentSnapshot) => void;
+  /** Skip every instance whose pair record already exists in `outDir/pairs` (a stopped or interrupted series continues where it was). */
+  resume?: boolean;
+  /** §11: more excluded pairs than this stops the series for review (the plan's pilot rule is 4); undefined = no limit. */
+  maxExcludedPairs?: number;
+  /** §11: a run whose validity is context_truncation or agent_system_failure stops the series (default true). */
+  stopOnInvalidRun?: boolean;
 }
 
 export interface PairRun {
@@ -153,6 +177,8 @@ export interface PairRecord {
   instance: string;
   kind: PairKind;
   generation: GenerationProfile;
+  /** Position in the series' order (0-based). */
+  position: number;
   replicate: number;
   order: [RunKind, RunKind];
   executions: PairExecution[];
@@ -271,15 +297,27 @@ export async function runPairs(deps: PairRunnerDeps, opts: PairRunnerOptions): P
 
   const kind: PairKind = opts.kind ?? "discussion";
   const runs: [RunKind, RunKind] = kind === "controls" ? ["oracle", "public_only"] : ["complete", "ring"];
+  const pairFile = (instance: string) => path.join(opts.outDir, "pairs", `${instance}${kind === "controls" ? "-controls" : ""}${replicate ? `-rep${replicate}` : ""}.json`);
   const records: PairRecord[] = [];
   opts.instances.forEach((instance, index) => {
     const firstIsA = opts.first === "complete" ? true : opts.first === "ring" ? false : index % 2 === 0;
     const order: [RunKind, RunKind] = firstIsA ? [runs[0], runs[1]] : [runs[1], runs[0]];
-    records.push({ instance, kind, generation, replicate, order, executions: [], outcome: "environment_deviation" });
+    records.push({ instance, kind, generation, position: index, replicate, order, executions: [], outcome: "environment_deviation" });
   });
+  // The series' order, written once: the audit trail of what ran in which order, and what a resume continues.
+  const orderFile = path.join(opts.outDir, "order.json");
+  if (!fs.existsSync(orderFile)) fs.writeFileSync(orderFile, JSON.stringify({ written_at: new Date().toISOString(), kind, generation, replicate, instances: records.map((p) => ({ position: p.position, instance: p.instance, first: p.order[0] })) }, null, 1) + "\n");
+  let excluded = 0;
 
   for (const pair of records) {
-    log(`pair ${pair.instance}${replicate ? ` (replicate ${replicate})` : ""}: ${pair.order.join(" then ")} · profile ${generation}`);
+    if (opts.resume && fs.existsSync(pairFile(pair.instance))) {
+      const done = JSON.parse(fs.readFileSync(pairFile(pair.instance), "utf8")) as PairRecord;
+      Object.assign(pair, done);
+      if (pair.outcome !== "valid") excluded += 1;
+      log(`pair ${pair.instance}: already done (${pair.outcome}), skipped`);
+      continue;
+    }
+    log(`pair ${pair.instance}${replicate ? ` (replicate ${replicate})` : ""}: ${pair.order.join(" then ")} · profile ${generation} · position ${pair.position + 1} of ${records.length}`);
     for (let attempt = 0; attempt <= maxReexecutions; attempt++) {
       if (attempt > 0) {
         log(`  re-execution ${attempt} of ${maxReexecutions}: waiting for a normal environment`);
@@ -321,9 +359,17 @@ export async function runPairs(deps: PairRunnerDeps, opts: PairRunnerOptions): P
       }
       log(`  environment deviation: ${deviation}${attempt < maxReexecutions ? " — both runs will be re-executed" : " — no re-execution left, the pair is excluded"}`);
     }
-    const file = path.join(opts.outDir, "pairs", `${pair.instance}${kind === "controls" ? "-controls" : ""}${replicate ? `-rep${replicate}` : ""}.json`);
+    const file = pairFile(pair.instance);
     fs.writeFileSync(file, JSON.stringify(pair, null, 1) + "\n");
     log(`pair ${pair.instance}: ${pair.outcome} (${pair.executions.length} execution${pair.executions.length === 1 ? "" : "s"}), record ${file}`);
+    // §11 stop rules, judged on the pair just written: the series never continues past them by itself.
+    if (opts.stopOnInvalidRun !== false) {
+      const last = pair.executions[pair.executions.length - 1]!;
+      const bad = last.runs.find((r) => r.validity.status === "context_truncation" || r.validity.status === "agent_system_failure");
+      if (bad) throw new PilotStopped(`run ${bad.runId} is ${bad.validity.status} (${bad.validity.detail}) — the series is stopped: fix, re-freeze, restart (§11)`);
+    }
+    if (pair.outcome !== "valid") excluded += 1;
+    if (opts.maxExcludedPairs !== undefined && excluded > opts.maxExcludedPairs) throw new PilotStopped(`${excluded} excluded pairs, more than ${opts.maxExcludedPairs} — the series is stopped for review before any analysis (§11)`);
   }
   return records;
 }

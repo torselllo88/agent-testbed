@@ -9,7 +9,8 @@ import { StubProvider } from "../../src/llm/stubProvider.js";
 import { createInMemoryDb } from "../../src/persistence/db.js";
 import { createEvaluatorRegistry, registerBuiltinStubs } from "../../src/scenarios/index.js";
 import { PROMPT_COUNT_RULE } from "../../src/scenarios/pilotSettlement/adapter.js";
-import { judgeSnapshot, pairRunConfig, PilotStopped, runPairs, type FreezeRecord } from "../../src/scenarios/pilotSettlement/pairRunner.js";
+import { spawnSync } from "node:child_process";
+import { judgeSnapshot, pairRunConfig, pilotInstanceOrder, pilotInstances, PilotStopped, runPairs, type FreezeRecord } from "../../src/scenarios/pilotSettlement/pairRunner.js";
 import { GgufBpeTokenizer } from "../../src/scenarios/pilotSettlement/tokenizer.js";
 import { FAKE_OLLAMA_MODELS, startFakeOllamaServer, type FakeOllamaServer } from "../helpers/fakeOllamaServer.js";
 
@@ -162,6 +163,46 @@ describe("pilot settlement: the pair runner", () => {
     expect(cfg.agents.map((a) => a.id)).toEqual(["operations"]);
     expect(cfg.protocol?.control).toBe("public_only");
     expect(cfg.protocol?.replicate).toBe(2);
+  });
+
+  it("orders the pilot instances by the seed-20261121 hash rule: a fixed permutation of the 40, the same in Python", () => {
+    const order = pilotInstances();
+    expect(order).toHaveLength(40);
+    expect([...order].sort()).toEqual(Array.from({ length: 40 }, (_, i) => `P-${String(i + 1).padStart(2, "0")}`));
+    expect(order).not.toEqual([...order].sort());
+    expect(pilotInstances()).toEqual(order);
+    expect(pilotInstanceOrder(["P-03", "P-01", "P-02"], 1)).not.toEqual(pilotInstanceOrder(["P-03", "P-01", "P-02"], 2));
+    // The same rule in Python (hashlib), independently: sorted by sha256("20261121|<id>").hexdigest().
+    const py = spawnSync("python", ["-E", "-s", "-c", "import hashlib, json, sys\nids = json.load(sys.stdin)\nprint(json.dumps(sorted(ids, key=lambda i: (hashlib.sha256(('20261121|' + i).encode()).hexdigest(), i))))"], { input: JSON.stringify([...order].sort()), encoding: "utf8" });
+    if (!py.error && py.status === 0) expect(JSON.parse(py.stdout)).toEqual(order);
+  });
+
+  it("resumes a series past the pairs already recorded, writes the order, and applies the §11 stop rules", async () => {
+    const outDir = path.join(outRoot, "resume");
+    const d = deps();
+    const first = await runPairs(d, { ...base(outDir), instances: ["DEV-01", "DEV-02"] });
+    expect(first.map((p) => [p.instance, p.position, p.outcome])).toEqual([["DEV-01", 0, "valid"], ["DEV-02", 1, "valid"]]);
+    const order = JSON.parse(fs.readFileSync(path.join(outDir, "order.json"), "utf8")) as { instances: Array<{ instance: string; first: string }> };
+    expect(order.instances.map((i) => `${i.instance}:${i.first}`)).toEqual(["DEV-01:complete", "DEV-02:ring"]);
+    // Resume with a third instance: the first two are skipped, only DEV-03 runs.
+    const lines: string[] = [];
+    const again = await runPairs(d, { ...base(outDir), instances: ["DEV-01", "DEV-02", "DEV-03"], resume: true, log: (l) => lines.push(l) });
+    expect(again.map((p) => p.outcome)).toEqual(["valid", "valid", "valid"]);
+    expect(lines.filter((l) => l.includes("already done")).length).toBe(2);
+    expect(again[2]!.executions).toHaveLength(1);
+    // Stop rule: a run reported far below its counted prompt is a context truncation — the series stops after writing the pair.
+    const saved = server.promptEvalCount;
+    server.promptEvalCount = (body) => Math.floor(body.messages.reduce((n, m) => n + tokenizer.count(m.content), 0) * 0.5);
+    try {
+      await expect(runPairs(deps(), { ...base(path.join(outRoot, "stop-trunc")), instances: ["DEV-04", "DEV-05"] })).rejects.toThrow(/context_truncation.*the series is stopped/);
+      expect(fs.existsSync(path.join(outRoot, "stop-trunc", "pairs", "DEV-04.json"))).toBe(true);
+      expect(fs.existsSync(path.join(outRoot, "stop-trunc", "pairs", "DEV-05.json"))).toBe(false);
+    } finally {
+      server.promptEvalCount = saved;
+    }
+    // Stop rule: more excluded pairs than allowed (a failed preload each time, no re-executions).
+    server.respondWith({ status: 500 });
+    await expect(runPairs(deps(), { ...base(path.join(outRoot, "stop-excl")), instances: ["DEV-06", "DEV-07"], maxReexecutions: 0, maxExcludedPairs: 0 })).rejects.toThrow(/1 excluded pairs, more than 0/);
   });
 
   it("stops the pilot on a digest change", async () => {

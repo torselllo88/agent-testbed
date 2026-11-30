@@ -13,7 +13,7 @@ await step("sidebar entry and the paired view of the first instance", async () =
   await send("Page.navigate", { url: `${APP}/#/research` });
   await waitFor(`document.querySelectorAll(".research-col").length === 2`, "two columns");
   const nav = await text(".sidebar-nav");
-  if (!nav.includes("Research demo") || !nav.includes("Live runs") || nav.includes("About")) throw new Error(`sidebar: ${nav}`);
+  if (!nav.includes("Research demo") || !nav.includes("Live runs") || !nav.includes("Public demo") || nav.includes("About")) throw new Error(`sidebar: ${nav}`);
   const turns = await js(`document.querySelectorAll(".research-col[data-run=complete] .research-turn").length`);
   if (turns !== 18) throw new Error(`turns: ${turns}`);
   const head = await text(".research-col[data-run=ring] .research-run-head");

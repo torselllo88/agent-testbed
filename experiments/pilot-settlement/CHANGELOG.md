@@ -610,3 +610,58 @@ Implemented:
   rule, config_version 0.3.3-draft, manifest recomputed.
 - RUNBOOK §8: the order on the node — oracle (the decision point), the
   profile's counting rule, then G2–G6 under the variant.
+
+## 2026-11-30 — G7 tooling: the validation set, the gold format, the metrics
+
+- `detector/validation.ts`, `npm run pilot -- g7 sample | score | agreement`.
+  The draw: every accepted dev message with its phenomena estimated from the
+  detector's claims and extraction items (own direct fact, negative fact,
+  exhaustive statement, attributed relay, own paraphrase without the
+  reserved word, unattributed, derived, solution relay, unsourced,
+  conflicting, hedged, non-claim); two halves of 30, stratified by
+  topology, built from the rarest phenomenon up to 5 items each, then
+  filled at random; deterministic for the seed; the shortfalls say how many
+  synthetic messages a half needs (at most 10). The annotation files hold
+  the detector's claims as drafts with its phenomenon tags, `annotator:
+  "detector-draft"` until a person has been through the message.
+- The gold format: the claim tuples of E2–E5 per message (base: fact,
+  value, source role, source, support, hedged; derived; solution;
+  unattributed; non-claim), each with its phenomena tags.
+- The metrics of §8.5: base-claim F1 on (fact, value, source role), recall
+  per phenomenon over gold claims tagged with it, polarity inversions
+  (right fact, opposite value, no right claim), attribution accuracy on
+  matched (fact, value), derived and solution F1, and — per run, with the
+  gold substituted for the annotated messages and the post-processor's
+  own E6 / §9 — exposure-state and category agreement; a run not fully
+  annotated is counted and marked as partial. The verdict applies the
+  freeze thresholds and the 5-items minimum per phenomenon.
+- Annotator agreement: A against B on the same messages (claim-set F1 per
+  claim type and on phenomenon tags) and the list of messages to
+  adjudicate.
+- Not covered: the detector on synthetic messages (they enter the gold,
+  but `score` has no detector claims for them until the detector is run on
+  a synthetic log — to add when the first synthetic messages exist).
+- The draw waits for the frozen configuration's dev logs (decision on the
+  non-thinking variant first); the tooling is ready on the 2026-11-20 logs
+  and the 2026-11-22 detector output.
+
+## 2026-11-30 — the pilot's order of execution, resume, and the §11 stop rules in the pair runner
+
+- **Order (plan §12 step 8, "fixed random order, seed 20261121").** The
+  bundle leaves the procedure open. Testbed rule, proposed to the authors:
+  the 40 pilot ids sorted by sha256("20261121|<instance_id>") (hex,
+  ascending) — a hash order like tools/seeds.py, reproducible in any
+  language without a shared PRNG; the test recomputes it in Python. The
+  first topology alternates by position (Complete first at even positions).
+  `pairs --instances pilot` uses it; `order.json` in the output folder
+  records the series' order.
+- **Resume.** `--resume` skips every pair whose record exists in the output
+  folder, so a stopped or interrupted series continues where it was; the
+  skipped pairs keep their recorded outcome.
+- **Stop rules (§11).** After every pair: a run whose validity is
+  context_truncation or agent_system_failure stops the series; more
+  excluded pairs than `--max-excluded` (4 for the pilot, none by default
+  for dev) stops it for review; a version or digest change stopped it
+  already. A stop is `PilotStopped` (exit 3) after the pair's record and
+  logs are written; the series never continues by itself.
+- RUNBOOK §10: the pilot command, for after the freeze.

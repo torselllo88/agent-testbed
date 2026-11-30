@@ -5,10 +5,14 @@
  *   npm run pilot -- export   (--batch <id> | --experiment <id>) --out <dir> [--db <dir>]
  *   npm run pilot -- validate <run_log.json>… [--python "<command>"]
  *   npm run pilot -- calibrate --base-url <url> --model <name> --out <file> [--worst-case] [--num-predict <n>] [--generation thinking|non_thinking]
- *   npm run pilot -- pairs --instances dev|<id,id,…> --endpoint <name> --base-url <url> --model <name> --out <dir>
- *                        [--kind discussion|controls] [--generation thinking|non_thinking] [--replicate <n>] [--first alternating|complete|ring] [--db <dir>]
+ *   npm run pilot -- pairs --instances dev|pilot|<id,id,…> --endpoint <name> --base-url <url> --model <name> --out <dir>
+ *                        [--kind discussion|controls] [--generation thinking|non_thinking] [--replicate <n>] [--first alternating|complete|ring]
+ *                        [--resume] [--max-excluded <n>] [--db <dir>]   (pilot: the 40 instances in the seed-20261121 order, max-excluded 4)
  *   npm run pilot -- determinism --logs <dev logs dir> --base-url <url> --model <name> --out <file> [--instance <id>] [--generation thinking|non_thinking]
  *   npm run pilot -- detect --logs <logs dir> --base-url <url> --model <name> --out <dir> [--runs <id,id,…>] [--postprocess-only]
+ *   npm run pilot -- g7 sample --logs <dev logs dir> --detector <detector dir> --out <dir> [--seed <n>]
+ *   npm run pilot -- g7 score --gold <annotated half.json> --logs <dev logs dir> --detector <detector dir> [--out <file>]
+ *   npm run pilot -- g7 agreement --a <annotation.json> --b <annotation.json> [--out <file>]
  *
  * export: one run log per run (schemas/run_log.schema.json of the bundle),
  * from the trace; thinking texts go to <run_id>.thinking.json next to it.
@@ -31,6 +35,9 @@
  * directory — the LLM extraction (cached per run under <out>/extractions/)
  * and the deterministic post-processing; one <run_id>.detector.json per run
  * and a summary.
+ * g7: the detector's validation (plan §8.4, §8.5) — sample draws the two
+ * halves of the validation set with their drafts, score computes the freeze
+ * metrics of an annotated half, agreement compares two annotators.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -41,9 +48,10 @@ import { EventRepository } from "../persistence/eventRepository.js";
 import { ExperimentRepository, type ExperimentRecord } from "../persistence/experimentRepository.js";
 import { BUNDLE_DIR } from "../scenarios/pilotSettlement/adapter.js";
 import { calibrate, writeCalibration } from "../scenarios/pilotSettlement/calibrate.js";
-import { PilotStopped, runPairs } from "../scenarios/pilotSettlement/pairRunner.js";
+import { pilotInstances, PilotStopped, runPairs } from "../scenarios/pilotSettlement/pairRunner.js";
 import { determinism, writeDeterminism } from "../scenarios/pilotSettlement/determinism.js";
 import { detect } from "../scenarios/pilotSettlement/detector/detect.js";
+import { agreement, candidates, draw, readGold, score, writeDraw } from "../scenarios/pilotSettlement/detector/validation.js";
 import { ExperimentService } from "../experiment/service.js";
 import { createProviderRegistryFromEnv } from "../llm/registry.js";
 import { StubProvider } from "../llm/stubProvider.js";
@@ -68,10 +76,17 @@ const { positionals, values } = parseArgs({
     first: { type: "string", default: "alternating" },
     kind: { type: "string", default: "discussion" },
     generation: { type: "string", default: "thinking" },
+    resume: { type: "boolean", default: false },
+    "max-excluded": { type: "string" },
     logs: { type: "string" },
     instance: { type: "string" },
     runs: { type: "string" },
     "postprocess-only": { type: "boolean", default: false },
+    detector: { type: "string" },
+    seed: { type: "string" },
+    gold: { type: "string" },
+    a: { type: "string" },
+    b: { type: "string" },
   },
 });
 
@@ -80,14 +95,56 @@ const usage = (): never => {
     "usage:\n  npm run pilot -- export (--batch <id> | --experiment <id>) --out <dir> [--db <dir>]\n" +
       '  npm run pilot -- validate <run_log.json>... [--python "<command>"]\n' +
       "  npm run pilot -- calibrate --base-url <url> --model <name> --out <file> [--worst-case] [--num-predict <n>]\n" +
-      "  npm run pilot -- pairs --instances dev|<id,id,...> --endpoint <name> --base-url <url> --model <name> --out <dir> [--kind discussion|controls] [--replicate <n>] [--first alternating|complete|ring] [--db <dir>]\n" +
+      "  npm run pilot -- pairs --instances dev|pilot|<id,id,...> --endpoint <name> --base-url <url> --model <name> --out <dir> [--kind discussion|controls] [--generation thinking|non_thinking] [--replicate <n>] [--first alternating|complete|ring] [--resume] [--max-excluded <n>] [--db <dir>]\n" +
       "  npm run pilot -- determinism --logs <dev logs dir> --base-url <url> --model <name> --out <file> [--instance <id>]\n" +
-      "  npm run pilot -- detect --logs <logs dir> --base-url <url> --model <name> --out <dir> [--runs <id,id,...>] [--postprocess-only]"
+      "  npm run pilot -- detect --logs <logs dir> --base-url <url> --model <name> --out <dir> [--runs <id,id,...>] [--postprocess-only]\n" +
+      "  npm run pilot -- g7 sample --logs <dev logs dir> --detector <detector dir> --out <dir> [--seed <n>]\n" +
+      "  npm run pilot -- g7 score --gold <annotated half.json> --logs <dev logs dir> --detector <detector dir> [--out <file>]\n" +
+      "  npm run pilot -- g7 agreement --a <annotation.json> --b <annotation.json> [--out <file>]"
   );
   process.exit(2);
 };
 
 switch (positionals[0]) {
+  case "g7": {
+    const sub = positionals[1];
+    if (sub === "sample") {
+      if (!values.logs || !values.detector || !values.out) usage();
+      const seed = values.seed !== undefined ? Number(values.seed) : 20261201;
+      if (!Number.isInteger(seed) || seed < 0) usage();
+      const all = candidates(path.resolve(values.logs!), path.resolve(values.detector!));
+      const d = draw(all, { seed });
+      const { sample, files } = writeDraw(d, path.resolve(values.out!), { logsDir: path.resolve(values.logs!), detectorDir: path.resolve(values.detector!) });
+      console.log(`${all.length} candidate messages; tuning ${d.tuning.length}, held-out ${d.held_out.length} (seed ${seed})`);
+      for (const half of ["tuning", "held_out"] as const) {
+        console.log(`${half}: ${Object.entries(d.coverage[half]).map(([p, n]) => `${p} ${n}`).join(", ")}`);
+        const short = Object.entries(d.shortfalls[half]);
+        if (short.length) console.log(`  short of ${short.map(([p, n]) => `${n} × ${p}`).join(", ")} — synthetic messages to write (at most a third of the half), or a larger draw`);
+      }
+      console.log(`written: ${sample}\n${files.join("\n")}`);
+      break;
+    }
+    if (sub === "score") {
+      if (!values.gold || !values.logs || !values.detector) usage();
+      const result = score(readGold(path.resolve(values.gold!)), path.resolve(values.logs!), path.resolve(values.detector!));
+      if (values.out) fs.writeFileSync(path.resolve(values.out), JSON.stringify(result, null, 1) + "\n");
+      const f = (x: number | null) => (x === null ? "n/a" : x.toFixed(3));
+      console.log(`G7 on ${result.annotated} annotated of ${result.messages} messages: base-claim F1 ${f(result.base_claim.f1)} (P ${f(result.base_claim.precision)}, R ${f(result.base_claim.recall)}); attribution ${f(result.attribution_accuracy)}; polarity inversions ${result.polarity_inversions}; derived F1 ${f(result.derived_claim.f1)}; solution F1 ${f(result.solution_claim.f1)}; exposure-state agreement ${f(result.operations_exposure_state_agreement.rate)} (${result.operations_exposure_state_agreement.runs_fully_annotated} runs fully annotated, ${result.operations_exposure_state_agreement.runs_partially_annotated} partially); category agreement ${f(result.decision_support_category_agreement.rate)}`);
+      for (const [p, r] of Object.entries(result.per_phenomenon_recall)) console.log(`  ${p}: ${r.found}/${r.items} (recall ${f(r.recall)})`);
+      console.log(result.verdict.pass ? "verdict: PASS — the freeze criterion is met on this half" : `verdict: FAIL — ${result.verdict.failed.join("; ")}`);
+      process.exit(result.verdict.pass ? 0 : 1);
+    }
+    if (sub === "agreement") {
+      if (!values.a || !values.b) usage();
+      const result = agreement(readGold(path.resolve(values.a!)), readGold(path.resolve(values.b!)));
+      if (values.out) fs.writeFileSync(path.resolve(values.out), JSON.stringify(result, null, 1) + "\n");
+      const f = (x: number | null) => (x === null ? "n/a" : x.toFixed(3));
+      console.log(`agreement on ${result.messages} messages: base-claim F1 ${f(result.base_claim.f1)}, derived F1 ${f(result.derived_claim.f1)}, solution F1 ${f(result.solution_claim.f1)}, phenomena tags F1 ${f(result.phenomena_tags.f1)}; ${result.disagreements.length} message(s) to adjudicate${result.disagreements.length ? `: ${result.disagreements.join(", ")}` : ""}`);
+      break;
+    }
+    usage();
+    break;
+  }
   case "detect": {
     if (!values.logs || !values["base-url"] || !values.model || !values.out) usage();
     const runs = values.runs ? values.runs.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
@@ -124,7 +181,9 @@ switch (positionals[0]) {
   }
   case "pairs": {
     if (!values.instances || !values.endpoint || !values["base-url"] || !values.model || !values.out) usage();
-    const instances = values.instances === "dev" ? Array.from({ length: 10 }, (_, i) => `DEV-${String(i + 1).padStart(2, "0")}`) : values.instances!.split(",").map((s) => s.trim()).filter(Boolean);
+    const instances = values.instances === "dev" ? Array.from({ length: 10 }, (_, i) => `DEV-${String(i + 1).padStart(2, "0")}`) : values.instances === "pilot" ? pilotInstances() : values.instances!.split(",").map((s) => s.trim()).filter(Boolean);
+    const maxExcluded = values["max-excluded"] !== undefined ? Number(values["max-excluded"]) : values.instances === "pilot" ? 4 : undefined;
+    if (maxExcluded !== undefined && !(Number.isInteger(maxExcluded) && maxExcluded >= 0)) usage();
     const replicate = values.replicate !== undefined ? Number(values.replicate) : 0;
     if (!(Number.isInteger(replicate) && replicate >= 0)) usage();
     if (!["alternating", "complete", "ring"].includes(values.first!)) usage();
@@ -136,7 +195,7 @@ switch (positionals[0]) {
     const service = new ExperimentService({ db, providers, evaluators });
     runPairs(
       { db, service },
-      { instances, endpoint: values.endpoint!, baseUrl: values["base-url"]!, model: values.model!, outDir: path.resolve(values.out!), replicate, first: values.first as "alternating" | "complete" | "ring", kind: values.kind as "discussion" | "controls", generation: values.generation as "thinking" | "non_thinking", log: (line) => console.error(line) }
+      { instances, endpoint: values.endpoint!, baseUrl: values["base-url"]!, model: values.model!, outDir: path.resolve(values.out!), replicate, first: values.first as "alternating" | "complete" | "ring", kind: values.kind as "discussion" | "controls", generation: values.generation as "thinking" | "non_thinking", resume: values.resume, maxExcludedPairs: maxExcluded, log: (line) => console.error(line) }
     )
       .then((pairs) => {
         const valid = pairs.filter((p) => p.outcome === "valid").length;

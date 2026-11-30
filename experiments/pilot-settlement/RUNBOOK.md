@@ -222,6 +222,94 @@ thinking profile runs. In this order:
 3. If the oracle passed: §3, §4 (replicates 1 and 2) and §5 with
    `--generation non_thinking`, into new folders; validate; bring back.
 
+## 9. G7 — the detector's validation set and its annotation (plan §8.4, §8.5)
+
+Needs no GPU: it runs on the laptop over the dev logs and the detector's
+output of the frozen configuration.
+
+1. **Draw the set** (deterministic for the seed):
+
+   ```sh
+   npm run pilot -- g7 sample --logs pilot-logs-2/dev-2026-11-20 \
+     --detector pilot-logs-2/detector-2026-11-22 --out g7/draw-1 --seed 20261201
+   ```
+
+   It prints the coverage of the 12 phenomena per half and the shortfalls
+   (phenomena under 5 items — synthetic messages to write, at most 10 per
+   half, marked `synthetic: true`). It writes `sample.json`, and per half
+   `tuning.draft.json` / `held_out.draft.json` (the annotation files, with
+   the detector's claims as a draft) and `tuning.sheet.md` / `held_out.sheet.md`
+   (the messages to read).
+2. **Annotate.** Each annotator copies the draft (`held_out.<name>.json`),
+   corrects every message's claims and sets `annotator` to their name. One
+   claim per statement, as Exposure & Instance Metadata v1.4 defines them:
+   - `base`: `fact` (one of the ten ids), `value` (true / false / accepted /
+     pending / approved), `source_role` (the role whose fact it is),
+     `source` (own / relayed / inferred / unsourced: did the sender hold it,
+     receive it, derive it, or assert it without basis), `support`
+     (supported / unsupported: does the sender's own information plus what
+     reached it entail the claim), `hedged`;
+   - `derived`: `item` (has_route, eligible, executable, eligible_set,
+     executable_set, reject_reason, blocker, selected_destination,
+     selected_rail), `destination`, `value`, `support`;
+   - `solution`: the four-field proposal, `support`;
+   - `unattributed`: a fact-like statement no role can be assigned to;
+   - `non_claim`: question, conditional, ignorance, other.
+   Every claim carries `phenomena`: the tags of §8.4 it exemplifies
+   (own_direct_fact, negative_fact, exhaustive_statement, relay_attributed,
+   sender_own_paraphrase, unattributed_statement, derived_claim,
+   solution_relay, unsourced_claim, conflicting_claims, hedged_statement,
+   non_claim). The draft's tags are the detector's guess: move or remove
+   them. The tuning half needs one annotator; the held-out half two,
+   independently, then an adjudicated file.
+3. **Agreement and adjudication** of the held-out half:
+
+   ```sh
+   npm run pilot -- g7 agreement --a g7/draw-1/held_out.anna.json --b g7/draw-1/held_out.boris.json
+   ```
+
+   It lists the messages whose claim sets differ; the adjudicated file
+   (`held_out.gold.json`) resolves them.
+4. **Score** the detector on a half:
+
+   ```sh
+   npm run pilot -- g7 score --gold g7/draw-1/tuning.anna.json \
+     --logs pilot-logs-2/dev-2026-11-20 --detector pilot-logs-2/detector-2026-11-22
+   npm run pilot -- g7 score --gold g7/draw-1/held_out.gold.json \
+     --logs pilot-logs-2/dev-2026-11-20 --detector pilot-logs-2/detector-2026-11-22 --out g7/draw-1/held_out.score.json
+   ```
+
+   The tuning score guides the prompt (revisions are made on the tuning
+   half only); the held-out score is the freeze criterion: base-claim F1
+   ≥ 0.95, every phenomenon's recall ≥ 0.80, 0 polarity inversions,
+   attribution ≥ 0.95, derived F1 ≥ 0.90, solution F1 ≥ 0.95, exposure-state
+   agreement ≥ 0.95, category agreement ≥ 0.90. After a prompt revision the
+   detector is rerun (`detect --postprocess-only` is not enough: the
+   extraction changed) and scored again; a failed held-out half is replaced
+   by a fresh draw with another seed (at most three rounds, §8.5).
+
+## 10. The pilot (after the freeze; plan §12 step 8)
+
+Not before `frozen: true` in `pilot_config.yaml`. The 40 instances in the
+seed-20261121 order (sha256 of `20261121|<instance_id>`, ascending), the
+first topology alternating by position; per pair preload, snapshot, run 1,
+snapshot, run 2, snapshot; the §11 stop rules applied after every pair:
+
+```sh
+nohup npm run pilot -- pairs --instances pilot --resume --max-excluded 4 \
+  --endpoint lab-ollama --base-url http://localhost:11434 --model qwen3.8:27b \
+  --generation <the frozen profile> --out ~/pilot-logs/pilot > ~/pilot-logs/pilot.log 2>&1 &
+```
+
+`order.json` in the output folder is the series' order. The command can be
+stopped and started again with the same `--out`: `--resume` skips every
+pair already recorded. Exit code 3 with a `STOP:` line means a §11 stop —
+a version or digest change, a context truncation, an agent-system failure,
+or more than 4 excluded pairs: nothing further runs, tell me with the log.
+Validate as each batch of logs lands (`validate` on the folder is cheap);
+bring the whole folder back at the end. The controls on the pilot set
+(§12 step 9) follow with `--kind controls --instances pilot`.
+
 ## 6. The rerun after the 2026-11-20 prompt change (config_version 0.3.2-draft)
 
 In this order, each after a `git pull` and `npm run build`:

@@ -16,9 +16,10 @@ await step("the page introduces the testbed and offers one button (scripted here
     if (!body.includes(piece)) throw new Error(`missing: ${piece}`);
   }
   if (!(await js(`document.querySelector("#demo-caption").textContent.includes("scripted agents")`))) throw new Error("scripted mode not labelled");
-  // The page is reachable by its link only; no sidebar entry is active for it (the research demo leads the sidebar).
-  if (await js(`!!document.querySelector('.sidebar-nav-item[data-route="demo"]')`)) throw new Error("About & demo is back in the sidebar");
-  if (await js(`!!document.querySelector('.sidebar-nav-item.active')`)) throw new Error("a sidebar entry is active on #/demo");
+  // "Public demo", the last sidebar entry, is active here; the research demo leads the sidebar.
+  if (!(await js(`document.querySelector('.sidebar-nav-item[data-route="demo"]')?.classList.contains("active")`))) throw new Error("sidebar entry not active");
+  const items = await js(`[...document.querySelectorAll(".sidebar-nav-item")].map((a) => a.textContent.trim())`);
+  if (items[0] !== "Research demo" || items[items.length - 1] !== "Public demo") throw new Error(`sidebar order: ${items.join(" | ")}`);
   await shot("demo-page");
 });
 

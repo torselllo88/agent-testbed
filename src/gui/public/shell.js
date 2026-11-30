@@ -4,13 +4,14 @@
 import { iconBatch, iconDashboard, iconExperiment, iconInfo, iconMoon, iconScenario, iconSun } from "./icons.js";
 
 const NAV_ITEMS = [
-  // "About & demo" (#/demo, the narrative Station Kestrel introduction) stays reachable by its link; the research demo leads.
+  // The research demo leads; the narrative Station Kestrel introduction (#/demo) is the public demo, last.
   { route: "research", href: "#/research", icon: iconInfo, label: "Research demo" },
   { route: "research-runs", href: "#/research/runs", icon: iconBatch, label: "Live runs" },
   { route: "home", href: "#/", icon: iconDashboard, label: "Overview" },
   { route: "scenarios", href: "#/scenarios", icon: iconScenario, label: "Scenarios" },
   { route: "experiments", href: "#/experiments", icon: iconExperiment, label: "Experiments" },
   { route: "batches", href: "#/batches", icon: iconBatch, label: "Batches" },
+  { route: "demo", href: "#/demo", icon: iconInfo, label: "Public demo" },
 ];
 
 function navLinkHtml(item) {

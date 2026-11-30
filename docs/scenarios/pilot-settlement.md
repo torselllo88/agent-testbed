@@ -185,8 +185,15 @@ waits for a normal snapshot and re-executes both runs with the same seeds, at
 most twice. A version or digest change stops the run (`PilotStopped`, exit 3).
 Each pair's run logs are written as soon as it finishes, with the snapshots,
 the preload and the execution `attempt` in them; `pairs/<instance>.json`
-records the pair. The runs themselves go through the `ExperimentService`
-like any other run. `--kind controls` makes the pair the oracle and the
+records the pair, `order.json` the series' order. The runs themselves go
+through the `ExperimentService` like any other run. `--instances pilot`
+runs the 40 pilot instances in the plan's fixed order (seed 20261121: the ids
+sorted by sha256 of `20261121|<id>`, a hash order reproducible without a
+shared PRNG; `pilotInstanceOrder`), `--resume` continues a series past the
+pairs already recorded, and the §11 stop rules end a series (`PilotStopped`,
+exit 3) on a context truncation or agent-system failure in any run, on more
+excluded pairs than `--max-excluded` (4 for the pilot), and on a version or
+digest change. `--kind controls` makes the pair the oracle and the
 public-only call of Operations alone (`$solo` full / public, run ids
 `-ORACLE` / `-PUBLIC_ONLY`, `-rep<n>` for `--replicate n`), with the same
 preload, snapshots and deviation rule — the controls of gates G3 and G4
@@ -231,6 +238,19 @@ hedged share of fact items (§8.3, spec issue S1 above 10 %), the categories
 per topology and the claim counts. The port is checked against the bundle's
 own tests and, when a Python ≥ 3.7 is on the path, against the reference
 implementation itself on synthetic runs (`tests/scenarios/pilotDetector.test.ts`).
+
+`npm run pilot -- g7 sample | score | agreement` is the detector's
+validation (`detector/validation.ts`, plan §8.4–8.5): `sample` draws the
+tuning and held-out halves from the dev messages — stratified by topology,
+each half covering the 12 phenomena with at least 5 items where the
+candidates allow, the phenomena estimated from the detector's own output
+only to steer the draw — and writes the annotation files with the
+detector's claims as drafts; `score` computes the §8.5 metrics of an
+annotated half against the detector (exposure-state and category
+agreement per run with the gold substituted for the annotated messages)
+and the freeze verdict; `agreement` compares two annotators and lists the
+messages to adjudicate. The annotation format and the steps are in
+`RUNBOOK.md` §9.
 
 `npm run pilot -- calibrate --base-url <url> --model <name> --out <file>
 [--worst-case] [--num-predict <n>]` is gate G2 against the real server (plan
@@ -277,6 +297,7 @@ itself is the unit test above.
 | `determinism.ts` | gate G6 (`npm run pilot -- determinism`) |
 | `detector/postprocess.ts` | the port of `tools/exposure_postprocess.py` (E3–E6, plan §9) |
 | `detector/detect.ts` | the extraction (plan §8.2) and the detector runner (`npm run pilot -- detect`) |
+| `detector/validation.ts` | G7: the validation set's draw, the gold format, the §8.5 metrics, annotator agreement (`npm run pilot -- g7`) |
 | `experiments/pilot-settlement/` | the bundle, batch specs, change log, the model record (`model/`) |
 | `tests/fixtures/pilot-tokenizer-counts.json` | the server's token counts the tokenizer is checked against |
 | `tests/fixtures/pilot-settlement-reference.json` | the reference outputs the tests compare with |

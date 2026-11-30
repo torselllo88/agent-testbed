@@ -5,7 +5,7 @@ the [operator HTTP API](http-api.md).
 
 ## About & demo
 
-`#/demo` (reachable by its link; the sidebar leads with the research demo): a one-screen introduction for someone seeing
+`#/demo` ("Public demo", the last sidebar entry; the sidebar leads with the research demo): a one-screen introduction for someone seeing
 the testbed for the first time — what it is, what it can study, how adaptable
 it is — and **one button** that starts the demo run (Station Kestrel, in
 English) and opens the viewer. With OpenRouter configured it runs on real

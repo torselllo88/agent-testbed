@@ -748,4 +748,21 @@ Implemented:
 - Same seeds, different server: 3 of the 6 G6 calls give different text on
   0.40.17 than on 0.33.2. The dev and control runs of 2026-11-20/21 are
   records of 0.33.2; every gate measured before the freeze is taken on
-  0.40.17 (the oracle without thinking is next, §8).
+  0.40.17.
+- **The oracle without thinking passes the decision rule** (RUNBOOK §8 step 1,
+  `controls-nothink-2026-12-01`, replicate 0, 10 pairs valid): exact
+  correctness 10 / 10, every class 1.00 (rule: ≥ 0.90 overall, ≥ 0.80 per
+  class). Public-only of the same pairs: 1 / 10 = 0.10 (DEV-08), per class
+  A 0, B 0, C 0, Reject 0.5, under every ceiling — G4 for the replicate.
+  No schema failure, no model failure; the answers come in 25–30 tokens
+  where the thinking profile spent 200–800. One deviation: the first
+  attempt of DEV-01 found Ollama not answering (preload failed, snapshots
+  empty); the re-execution was valid. `validate` on a pairs folder used
+  to crash on `order.json` and the `*.thinking.json` sidecars the glob
+  brings along; it now skips files that are not run logs and counts only
+  the validated ones.
+- Next under `non_thinking`, per the rule: the dev discussion runs (§3,
+  both topologies: G2 regeneration and truncation rates, G5), replicates
+  1 and 2 of the controls (§4: G3 over 30 calls, G4 per replicate); G6 is
+  already measured. If all pass, the profile is frozen (§11); the gate
+  report is then rewritten for the frozen profile.

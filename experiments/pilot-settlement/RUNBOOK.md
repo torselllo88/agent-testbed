@@ -207,6 +207,14 @@ thinking profile runs. In this order:
    Bring the folder back; the oracle logs decide (≥ 0.90 overall, ≥ 0.80 in
    every class). The public-only calls of the same pairs are the G4 check
    of the variant for free.
+
+   Done 2026-12-01 on Ollama 0.40.17 (`controls-nothink-2026-12-01`, replicate
+   0): oracle 10 / 10, every class 1.00 — the rule is met; public-only
+   1 / 10 = 0.10 (DEV-08, the reject for no eligible destination), no class
+   above its ceiling — G4 for this replicate. The first attempt of DEV-01
+   was a deviation (Ollama not answering at all: preload failed, no
+   snapshot); the pair runner re-executed it. Both profiles now give the
+   same oracle and public-only numbers on the dev set.
 2. **The profile's counting rule** (G2 step 3 for the variant, about 5 minutes;
    the chat template differs with thinking off, so the +15 of the thinking
    profile must not be assumed; measured 2026-12-01 on Ollama 0.40.17: +17,

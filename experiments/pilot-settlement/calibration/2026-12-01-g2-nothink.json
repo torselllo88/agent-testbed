@@ -1,0 +1,268 @@
+{
+ "schema": "pilot-settlement/calibration/1",
+ "startedAt": "2026-12-01T12:52:18.271Z",
+ "finishedAt": "2026-12-01T12:52:28.168Z",
+ "baseUrl": "http://localhost:11434",
+ "model": "qwen3.8:27b",
+ "profile": "non_thinking",
+ "generation": {
+  "think": false,
+  "temperature": 0.7,
+  "maxOutputTokens": 2560,
+  "contextLength": 8192,
+  "keepAlive": "30m",
+  "sampling": {
+   "topP": 0.8,
+   "topK": 20,
+   "minP": 0,
+   "presencePenalty": 0,
+   "repeatPenalty": 1
+  },
+  "promptCountRule": null
+ },
+ "step1": {
+  "version": "0.40.17",
+  "digest": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+  "capabilities": [
+   "completion",
+   "vision",
+   "tools",
+   "thinking"
+  ],
+  "details": {
+   "parent_model": "qwen3.8:27b-q4_K_M",
+   "format": "gguf",
+   "family": "qwen35",
+   "families": [
+    "qwen35"
+   ],
+   "parameter_size": "27.3B",
+   "quantization_level": "Q4_K_M",
+   "runner": "llamacpp"
+  },
+  "modifiedAt": "2026-10-29T20:31:02+01:00",
+  "thinkingLevels": {
+   "values": [
+    false,
+    "low",
+    "medium",
+    "xhigh"
+   ],
+   "default": "medium"
+  },
+  "recordDifferences": [],
+  "tokenizerSourceSha256": "ffd2052087815285f5bcb9a415d9c75cac222d3669fe5173cc891b443f1fc6f9"
+ },
+ "step2": {
+  "cap": 1200,
+  "maxTokens": 639,
+  "maxAt": "DEV-04 complete Settlement",
+  "devMaxTokens": 639,
+  "over": [],
+  "pass": true
+ },
+ "step3": {
+  "numPredict": 512,
+  "calls": [
+   {
+    "label": "DEV-01 complete, discussion round 1, Operations",
+    "cache": "cold",
+    "seed": 1253767081,
+    "localPromptTokens": 640,
+    "localPerMessage": [
+     602,
+     38
+    ],
+    "promptEvalCount": 657,
+    "promptEvalCachedCount": 0,
+    "overhead": 17,
+    "evalCount": 52,
+    "doneReason": "stop",
+    "thinkingTokens": 0,
+    "contentTokens": 51,
+    "evalExtra": 1,
+    "contentSha256": "094ed452a32c1e38e894c257d83b616ae3d2b11a1a7b47ef122a8c551cddd015",
+    "thinkingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "loadDurationMs": 3,
+    "promptEvalDurationMs": 1060,
+    "evalDurationMs": 1294,
+    "totalDurationMs": 2400
+   },
+   {
+    "label": "DEV-01 complete, discussion round 1, Operations",
+    "cache": "warm",
+    "seed": 1253767081,
+    "localPromptTokens": 640,
+    "localPerMessage": [
+     602,
+     38
+    ],
+    "promptEvalCount": 657,
+    "promptEvalCachedCount": 653,
+    "overhead": 17,
+    "evalCount": 52,
+    "doneReason": "stop",
+    "thinkingTokens": 0,
+    "contentTokens": 51,
+    "evalExtra": 1,
+    "contentSha256": "094ed452a32c1e38e894c257d83b616ae3d2b11a1a7b47ef122a8c551cddd015",
+    "thinkingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "loadDurationMs": 3,
+    "promptEvalDurationMs": 111,
+    "evalDurationMs": 1295,
+    "totalDurationMs": 1414
+   },
+   {
+    "label": "DEV-01 complete, final, empty history",
+    "cache": "cold",
+    "seed": 521097124,
+    "localPromptTokens": 775,
+    "localPerMessage": [
+     602,
+     173
+    ],
+    "promptEvalCount": 792,
+    "promptEvalCachedCount": 145,
+    "overhead": 17,
+    "evalCount": 28,
+    "doneReason": "stop",
+    "thinkingTokens": 0,
+    "contentTokens": 27,
+    "evalExtra": 1,
+    "contentSha256": "8858ac6c2e1ec73b42096f31dc10ef1ad3a66f860cd7c7d9053ecb2fcd039147",
+    "thinkingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "loadDurationMs": 2,
+    "promptEvalDurationMs": 1078,
+    "evalDurationMs": 465,
+    "totalDurationMs": 1612
+   },
+   {
+    "label": "DEV-01 complete, final, empty history",
+    "cache": "warm",
+    "seed": 521097124,
+    "localPromptTokens": 775,
+    "localPerMessage": [
+     602,
+     173
+    ],
+    "promptEvalCount": 792,
+    "promptEvalCachedCount": 788,
+    "overhead": 17,
+    "evalCount": 28,
+    "doneReason": "stop",
+    "thinkingTokens": 0,
+    "contentTokens": 27,
+    "evalExtra": 1,
+    "contentSha256": "8858ac6c2e1ec73b42096f31dc10ef1ad3a66f860cd7c7d9053ecb2fcd039147",
+    "thinkingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "loadDurationMs": 4,
+    "promptEvalDurationMs": 114,
+    "evalDurationMs": 464,
+    "totalDurationMs": 589
+   },
+   {
+    "label": "DEV-01 oracle",
+    "cache": "cold",
+    "seed": 1545299569,
+    "localPromptTokens": 693,
+    "localPerMessage": [
+     405,
+     288
+    ],
+    "promptEvalCount": 710,
+    "promptEvalCachedCount": 704,
+    "overhead": 17,
+    "evalCount": 35,
+    "doneReason": "stop",
+    "thinkingTokens": 0,
+    "contentTokens": 34,
+    "evalExtra": 1,
+    "contentSha256": "2a21b4d0969fd8fea2743fdb085cd2e1e35e51b13956ce56ef1008f71916c667",
+    "thinkingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "loadDurationMs": 3,
+    "promptEvalDurationMs": 187,
+    "evalDurationMs": 540,
+    "totalDurationMs": 797
+   },
+   {
+    "label": "DEV-01 oracle",
+    "cache": "warm",
+    "seed": 1545299569,
+    "localPromptTokens": 693,
+    "localPerMessage": [
+     405,
+     288
+    ],
+    "promptEvalCount": 710,
+    "promptEvalCachedCount": 706,
+    "overhead": 17,
+    "evalCount": 35,
+    "doneReason": "stop",
+    "thinkingTokens": 0,
+    "contentTokens": 34,
+    "evalExtra": 1,
+    "contentSha256": "2a21b4d0969fd8fea2743fdb085cd2e1e35e51b13956ce56ef1008f71916c667",
+    "thinkingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "loadDurationMs": 3,
+    "promptEvalDurationMs": 113,
+    "evalDurationMs": 541,
+    "totalDurationMs": 663
+   }
+  ],
+  "overheads": [
+   17
+  ],
+  "cachedCountReported": true,
+  "promptCountRule": "prompt_eval_count = local_count + 17 (the chat template's tokens), cached or not; prompt_eval_cached_count is reported separately and is not added",
+  "evalCountIncludesThinking": true,
+  "warmEqualsCold": true,
+  "pass": true
+ },
+ "step4": {
+  "localPromptTokens": 9042,
+  "contextLength": 8192,
+  "promptEvalCount": null,
+  "httpError": "HTTP 400: {\"error\":\"the prompt is longer than the context length currently available to the model; shorten the prompt, adjust the context length in settings, or use a model with a longer context length\"}",
+  "doneReason": null,
+  "detectable": true,
+  "pass": true
+ },
+ "step6": {
+  "numPredict": 2560,
+  "call": {
+   "label": "DEV-01 complete, final, worst case",
+   "cache": "cold",
+   "seed": 521097124,
+   "localPromptTokens": 4511,
+   "localPerMessage": [
+    602,
+    3909
+   ],
+   "promptEvalCount": 4528,
+   "promptEvalCachedCount": 4522,
+   "overhead": 17,
+   "evalCount": 26,
+   "doneReason": "stop",
+   "thinkingTokens": 0,
+   "contentTokens": 25,
+   "evalExtra": 1,
+   "contentSha256": "f3c16382daee6eb547c8589eb0277e8b0c76c40f57babe612d620726a18156da",
+   "thinkingSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "loadDurationMs": 3,
+   "promptEvalDurationMs": 188,
+   "evalDurationMs": 391,
+   "totalDurationMs": 709
+  },
+  "proposalParsed": true,
+  "finishedWithinBudget": true,
+  "pass": true
+ },
+ "summary": [
+  "profile non_thinking: think false, temperature 0.7, top_p 0.8, top_k 20, min_p 0",
+  "step 1: Ollama 0.40.17, model qwen3.8:27b digest aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813; the server serves the recorded model",
+  "step 2: largest system prompt 639 tokens (DEV-04 complete Settlement), dev max 639, cap 1200: pass",
+  "step 3: prompt_eval_count = local_count + 17 (the chat template's tokens), cached or not; prompt_eval_cached_count is reported separately and is not added; eval_count includes thinking + visible tokens (extra [1]): pass",
+  "step 4: canary of 9042 local tokens at num_ctx 8192: server refused (HTTP 400: {\"error\":\"the prompt is longer than the context length currently avail) → truncation detectable: pass",
+  "step 6: worst-case final call: local 4511, prompt_eval_count 4528, eval 26 (stop), thinking 0, proposal parsed: pass"
+ ]
+}

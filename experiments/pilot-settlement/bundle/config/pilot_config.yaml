@@ -42,11 +42,11 @@ model:
   single_model_per_pilot: true
   model_digest: "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813"   # /api/tags, 2026-11-20 (calibration)
   quantization: "Q4_K_M (parent qwen3.8:27b-q4_K_M, 27.3B, GGUF family qwen35, general.version 0814)"
-  api_show_record: "testbed experiments/pilot-settlement/model/show.json (2026-11-17): capabilities completion, vision, tools, thinking; no thinking levels listed; template = Ollama built-in renderer qwen3.8 (Modelfile TEMPLATE {{ .Prompt }}); model defaults temperature 1, top_k 20, top_p 0.95, min_p 0, presence 0, repeat 1; context_length 262144"
+  api_show_record: "testbed experiments/pilot-settlement/model/show.json (2026-12-01, Ollama 0.40.17): capabilities completion, vision, tools, thinking; thinking levels false, low, medium, xhigh (default medium); template = Ollama built-in renderer (Modelfile TEMPLATE {{ .Prompt }}); model defaults temperature 1, top_k 20, top_p 0.95, draft_num_predict 4, min_p 0, presence_penalty 0, repeat_penalty 1; context_length 262144"
 
 runtime:
   engine: "ollama (shared server, not under our control)"
-  ollama_version: "0.33.2"                 # /api/version, 2026-11-20; any change during the pilot -> stop
+  ollama_version: "0.40.17"   # /api/version, 2026-12-01; any change during the pilot -> stop
   endpoint: "/api/chat"                    # native endpoint only: the OpenAI-compatible route can ignore num_ctx
   stream: false
   server_settings: "not set by us (no OLLAMA_* environment, no server log access); everything that matters is set per request or observed via the API"

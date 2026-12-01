@@ -325,9 +325,15 @@ switch (positionals[0]) {
       "sys.exit(1 if errors else 0)",
     ].join("\n");
     let failed = 0;
+    let checked = 0;
     for (const log of logs) {
       const file = path.resolve(log);
-      const runLog = JSON.parse(fs.readFileSync(file, "utf8")) as { instance_id: string };
+      const runLog = JSON.parse(fs.readFileSync(file, "utf8")) as { instance_id?: unknown };
+      // A pairs folder also holds order.json and the *.thinking.json sidecars: a glob brings them along; only run logs are validated.
+      if (typeof runLog.instance_id !== "string") {
+        console.log(`${log}: skipped (not a run log)`);
+        continue;
+      }
       const instances = path.join(BUNDLE_DIR, "instances", runLog.instance_id.startsWith("DEV-") ? "dev_instances.json" : "pilot_instances.json");
       const result = python(["validate_run_log.py", file, "--instances", instances]);
       if (result.error) {
@@ -341,10 +347,11 @@ switch (positionals[0]) {
         if (s.status !== 0) ok = false;
         lines.push(...[(s.stdout ?? "").trim(), (s.stderr ?? "").trim()].filter(Boolean));
       }
+      checked += 1;
       if (!ok) failed += 1;
       console.log(`${log}: ${ok ? "OK" : "FAILED"}\n${lines.join("\n")}`);
     }
-    console.log(`${logs.length - failed}/${logs.length} run log(s) passed the reference validator${schemaCheck ? " and the schema" : ""}`);
+    console.log(`${checked - failed}/${checked} run log(s) passed the reference validator${schemaCheck ? " and the schema" : ""}${checked < logs.length ? ` (${logs.length - checked} file(s) skipped)` : ""}`);
     process.exit(failed ? 1 : 0);
   }
   // falls through

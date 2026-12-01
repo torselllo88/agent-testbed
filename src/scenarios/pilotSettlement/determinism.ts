@@ -1,10 +1,10 @@
 /**
  * Gate G6 — determinism (Pilot Experimental Plan §9): 3 discussion, 2 final and 1 public-only dev
  * call, each repeated 3 times with identical input and seed under normal snapshots, in both
- * prompt-cache states, must return identical content. The server (Ollama 0.33.2) does not report
- * `prompt_eval_cached_count`, so the cache state is set and classified by call order (author's
- * decision, 2026-11-20): a cold call follows a cache-busting prompt, a warm call follows the same
- * prompt without one.
+ * prompt-cache states, must return identical content. The cache state is set and classified by
+ * call order (author's decision D2, 2026-11-20, when Ollama 0.33.2 reported no
+ * `prompt_eval_cached_count`; kept on 0.40.17, which does): a cold call follows a cache-busting
+ * prompt, a warm call follows the same prompt without one.
  *
  * The discussion and final calls are taken from dev run logs (their system and user texts and
  * seeds, as sent); the public-only call is rendered for an instance. Snapshots are taken before

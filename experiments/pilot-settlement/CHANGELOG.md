@@ -730,5 +730,22 @@ Implemented:
   `generation.think` (on/off) and `generation.think_level`; the run-log
   schema gained `think_level` (manifest line updated). Calibration reports
   the listed levels. The runs before this date carry `think: true`.
-- Not yet done on the node: `record --write`, then `calibrate` (both
-  profiles), `determinism`, the oracle without thinking (RUNBOOK §12, §8).
+- Done on the node 2026-12-01 (RUNBOOK §12): `record --write` (same digest,
+  0.40.17; committed from the node), `calibrate` under both profiles,
+  `determinism` under both profiles. Results: the tokenizer equals the
+  server on every text; the counting rule stays +15 for `thinking` at level
+  `medium` and is +17 for `non_thinking` (the template differs with thinking
+  off), both written into `GENERATION_PROFILES` and the yaml;
+  `prompt_eval_cached_count` is reported by 0.40.17 and never added; the
+  worst-case final call fits under both profiles; G6 passes under both
+  (36 of 36, normal snapshots).
+- 0.40.17 refuses an over-long prompt with HTTP 400 ("the prompt is longer
+  than the context length") where 0.33.2 shifted it silently (calibration
+  step 4). The run-log export now classifies such a refusal as
+  `context_truncation` (validity rule added to the yaml's postcall_checks),
+  so the pair runner's stop rule covers it; the preflight guard still keeps
+  it from being sent.
+- Same seeds, different server: 3 of the 6 G6 calls give different text on
+  0.40.17 than on 0.33.2. The dev and control runs of 2026-11-20/21 are
+  records of 0.33.2; every gate measured before the freeze is taken on
+  0.40.17 (the oracle without thinking is next, §8).

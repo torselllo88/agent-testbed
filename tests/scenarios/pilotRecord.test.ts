@@ -16,6 +16,7 @@ import { refreshRecord, scrubHome } from "../../src/scenarios/pilotSettlement/re
 
 const recorded = JSON.parse(fs.readFileSync(path.join(MODEL_DIR, "show.json"), "utf8")) as Record<string, unknown>;
 const record = JSON.parse(fs.readFileSync(path.join(MODEL_DIR, "record.json"), "utf8")) as { digest: string; ollama_version: string };
+const OLD_VERSION = "0.33.2";
 const NEW_VERSION = "0.40.17";
 const LEVELS = { values: [false, "low", "medium", "xhigh"], default: "medium" };
 
@@ -49,6 +50,13 @@ describe("pilot settlement: the model record refreshed from the server", () => {
     fs.mkdirSync(modelDir);
     for (const f of ["show.json", "record.json"]) fs.copyFileSync(path.join(MODEL_DIR, f), path.join(modelDir, f));
     fs.writeFileSync(path.join(modelDir, "show-verbose.json"), "{}");
+    // The record as it stood before the server change (0.33.2, no thinking levels); the real one has been refreshed since.
+    const rec = JSON.parse(fs.readFileSync(path.join(modelDir, "record.json"), "utf8")) as Record<string, unknown>;
+    fs.writeFileSync(path.join(modelDir, "record.json"), JSON.stringify({ ...rec, ollama_version: OLD_VERSION }));
+    const { thinking: _levels, ...showBefore } = JSON.parse(fs.readFileSync(path.join(modelDir, "show.json"), "utf8")) as Record<string, unknown>;
+    fs.writeFileSync(path.join(modelDir, "show.json"), JSON.stringify(showBefore));
+    const yamlFile = path.join(bundleDir, "config", "pilot_config.yaml");
+    fs.writeFileSync(yamlFile, fs.readFileSync(yamlFile, "utf8").replace(/^(  ollama_version: )"0\.40\.17"/m, `$1"${OLD_VERSION}"`).replace(/^(  api_show_record: ".*?)\(2026-12-01, Ollama 0\.40\.17\)/m, `$1(2026-11-17, Ollama ${OLD_VERSION})`));
   });
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -69,7 +77,7 @@ describe("pilot settlement: the model record refreshed from the server", () => {
       { profile: "thinking", think: "medium", listed: true },
       { profile: "non_thinking", think: false, listed: true },
     ]);
-    expect(r.differences).toContain(`ollama_version: record ${record.ollama_version}, server ${NEW_VERSION}`);
+    expect(r.differences).toContain(`ollama_version: record ${OLD_VERSION}, server ${NEW_VERSION}`);
     expect(r.differences).toContain("show.thinking");
     expect(r.differences).not.toContain("show.modelfile"); // the scrubbed modelfile equals the record's
     expect(r.differences.some((d) => d.startsWith("digest"))).toBe(false);

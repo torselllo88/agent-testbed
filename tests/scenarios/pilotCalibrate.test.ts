@@ -26,7 +26,7 @@ function fakeServer(opts: { cachedField?: boolean; truncate?: boolean; overheadF
   const fetchFn: typeof fetch = async (input, init) => {
     const url = String(input);
     const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
-    if (url.endsWith("/api/version")) return json(200, { version: "0.33.2" });
+    if (url.endsWith("/api/version")) return json(200, { version: "0.40.17" });
     if (url.endsWith("/api/show")) return json(200, JSON.parse(record));
     if (url.endsWith("/api/tags")) return json(200, { models: [{ name: "qwen3.8:27b", model: "qwen3.8:27b", digest: "abc123" }] });
     if (url.endsWith("/api/generate")) {
@@ -75,7 +75,7 @@ describe("pilot settlement: gate G2 calibration", () => {
     const lines: string[] = [];
     const report = await calibrate({ baseUrl: "http://fake:11434", model: "qwen3.8:27b", worstCase: true, fetch: server.fetch, log: (l) => lines.push(l) });
 
-    expect(report.step1).toMatchObject({ version: "0.33.2", digest: "abc123", capabilities: ["completion", "vision", "tools", "thinking"], recordDifferences: [], thinkingLevels: null });
+    expect(report.step1).toMatchObject({ version: "0.40.17", digest: "abc123", capabilities: ["completion", "vision", "tools", "thinking"], recordDifferences: [], thinkingLevels: { values: [false, "low", "medium", "xhigh"], default: "medium" } });
     expect(report.step1.tokenizerSourceSha256).toBe(tokenizer.info.sourceSha256);
 
     expect(report.step2.pass).toBe(true);
@@ -140,7 +140,7 @@ describe("pilot settlement: gate G2 calibration", () => {
     const server = fakeServer({});
     const report = await calibrate({ baseUrl: "http://fake:11434", model: "qwen3.8:27b", generation: "non_thinking", fetch: server.fetch });
     expect(report.profile).toBe("non_thinking");
-    expect(report.generation).toMatchObject({ think: false, temperature: 0.7, sampling: { topP: 0.8, topK: 20, minP: 0 }, promptCountRule: null });
+    expect(report.generation).toMatchObject({ think: false, temperature: 0.7, sampling: { topP: 0.8, topK: 20, minP: 0 }, promptCountRule: { templateTokens: 17 } });
     expect(report.summary[0]).toBe("profile non_thinking: think false, temperature 0.7, top_p 0.8, top_k 20, min_p 0");
     for (const c of server.seen.chat) {
       expect(c.think).toBe(false);

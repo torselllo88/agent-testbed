@@ -1,5 +1,5 @@
 8ba8bc9471963c07adbaabcb5bfbdfaa3cb5d1ca68b9b99a19f47196bf14ff64  ./README.md
-9066bda1b75d1848dd5f134f50595a1aad944fca796625b46ccc58cbcbdcfae3  ./config/pilot_config.yaml
+fa0f47654a56cb1cca31169816365a51ca9143bd1a64e554c6e3b5267e6641b1  ./config/pilot_config.yaml
 9fb3bc02718c9b41fb502116dfd46eb8ec810b535f2cd9a883da6b37a1873b24  ./instances/dev_instances.json
 512be8ee45042dd4ab8ad7a96af74743253b671cc26e1f9aaa2582950e77de0b  ./instances/pilot_instances.json
 3f68acd3d2b01a5e44da879fbd3086994053b106cb05ee5463be90e9083b5062  ./prompts/detector_extraction.txt

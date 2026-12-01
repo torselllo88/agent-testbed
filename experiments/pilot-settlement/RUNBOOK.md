@@ -209,7 +209,9 @@ thinking profile runs. In this order:
    of the variant for free.
 2. **The profile's counting rule** (G2 step 3 for the variant, about 5 minutes;
    the chat template differs with thinking off, so the +15 of the thinking
-   profile must not be assumed):
+   profile must not be assumed; measured 2026-12-01 on Ollama 0.40.17: +17,
+   `calibration/2026-12-01-g2-nothink.json`, written into
+   `GENERATION_PROFILES.non_thinking` and the yaml profile line):
 
    ```sh
    npm run pilot -- calibrate --generation non_thinking --base-url http://localhost:11434 \
@@ -369,6 +371,34 @@ Then, in this order:
    If the rule moved, update `GENERATION_PROFILES` and the yaml profile line.
 2. `determinism` (G6) on the new server.
 3. The oracle without thinking and G2–G6 under the chosen profile (§8).
+
+Done on 2026-12-01 (record refreshed and committed from the node; reports in
+`calibration/2026-12-01-g2.json`, `calibration/2026-12-01-g2-nothink.json`,
+pilot logs `g6-2026-12-01.json`, `g6-2026-12-01-nothink.json`):
+
+- Step 1: version 0.40.17, same digest, no record differences; the tokenizer
+  equals the server on every text under both profiles (the largest system
+  prompt is 639 tokens, cap 1200).
+- Step 3: `thinking` at level `medium` keeps +15; `non_thinking` is +17
+  (the template differs with thinking off). 0.40.17 reports
+  `prompt_eval_cached_count` separately; it is never added. Both rules are
+  in `GENERATION_PROFILES` and the yaml.
+- Step 4: 0.40.17 refuses an over-long prompt with HTTP 400 ("the prompt is
+  longer than the context length") where 0.33.2 shifted it silently and the
+  post-call rule caught the shortfall. The preflight guard (§3.7) still stops
+  such a call before it is sent; should one reach the server, the run-log
+  export classifies the refusal as `context_truncation` and the pair runner
+  stops the series as before.
+- Step 6: the worst-case final call finishes within budget under both
+  profiles, same proposal.
+- G6: 36 of 36 calls identical in both cache states under both profiles,
+  normal snapshots. Note: with the same seeds, 0.40.17 does not reproduce
+  the texts 0.33.2 gave (3 of the 6 G6 calls differ from 2026-11-21); the
+  dev and control logs of 2026-11-20/21 belong to 0.33.2 and are not
+  reproducible on the node any more.
+- Not yet done: the oracle without thinking (§8 step 1; the series stopped
+  on 2026-11-30 wrote no pairs, start it afresh) and G2–G6 under the profile
+  the decision rule picks.
 
 Thinking is a level since 0.40.17 (`false`, `low`, `medium`, `xhigh` for
 qwen3.8:27b; `medium` is the server's default). The `thinking` profile sends

@@ -66,8 +66,7 @@ describe("pilot settlement: the freeze record", () => {
     expect(lines.some((l) => l.includes("the served model is the recorded one"))).toBe(true);
   });
 
-  it("refuses a profile whose counting rule is not measured, and a served model that differs from the record", async () => {
-    await expect(freeze({ baseUrl: "http://fake:11434", model: "qwen3.8:27b", profile: "non_thinking", bundleDir, modelDir, fetch: scripted(), nvidiaSmi: nvidia, write: true })).rejects.toThrow(/no measured prompt_count_rule/);
+  it("refuses a served model that differs from the record", async () => {
     const other = await freeze({ baseUrl: "http://fake:11434", model: "qwen3.8:27b", profile: "thinking", bundleDir, modelDir, fetch: scripted({ digest: "sha256-other" }), nvidiaSmi: nvidia });
     expect(other.differences.join(" ")).toMatch(/digest: record/);
     await expect(freeze({ baseUrl: "http://fake:11434", model: "qwen3.8:27b", profile: "thinking", bundleDir, modelDir, fetch: scripted({ digest: "sha256-other" }), nvidiaSmi: nvidia, write: true })).rejects.toThrow(/differs from the bundle's record/);

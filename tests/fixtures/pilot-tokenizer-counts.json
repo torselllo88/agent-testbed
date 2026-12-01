@@ -3,7 +3,8 @@
   "model": "qwen3.8:27b",
   "ollama_version": "0.33.2",
   "measured": "2026-11-17",
-  "show_verbose_sha256": "8e0dd1ae4692b72eb098757a6a4cdfe74893cd905648e3fffcf80e7aacef07df",
+  "show_verbose_sha256": "ffd2052087815285f5bcb9a415d9c75cac222d3669fe5173cc891b443f1fc6f9",
+  "show_verbose_refreshed": "show-verbose.json re-taken 2026-12-01 on Ollama 0.40.17 (same model digest): the counts below were measured on 0.33.2 and the tokenizer rebuilt from the new file equals the server on every text (calibration 2026-12-01, step 2, both profiles)",
   "method": "POST /api/generate {raw:true, stream:false, options:{num_predict:1, num_ctx:8192}} on the pilot node; prompt_eval_count of the first (cold-cache) call; every text sent after a cache-busting prompt and then once more (warm): both counts were equal for every text, prompt_eval_cached_count is not reported by 0.33.2"
  },
  "texts": {

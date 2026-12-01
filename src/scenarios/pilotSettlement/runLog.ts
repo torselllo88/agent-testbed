@@ -327,20 +327,24 @@ export function buildRunLog(record: ExperimentRecord, events: ExperimentEvent[],
     const usage = c.usage as { promptTokens?: number } | null | undefined;
     return meta.api === "ollama" && c.tokenCounter === "tokenizer" && typeof c.promptTokensCounted === "number" && typeof usage?.promptTokens === "number" && promptCountShortfall(c.promptTokensCounted, usage.promptTokens, profile) === true;
   });
+  // Ollama ≥ 0.40 refuses a prompt longer than the window with HTTP 400 (calibration 2026-12-01, step 4) where 0.33.2 shifted it silently: the refusal is the same context truncation, never a technical failure.
+  const refused = calls.find((c) => (c.attempts as Attempt[]).some((a) => a.error !== null && /longer than the context length/i.test(a.error)));
   const reload = calls.some((c) => (c.attempts as Attempt[]).some((a) => (a.load_duration_ns ?? 0) > 1_000_000_000));
   const abnormal = snapshots.some((s) => !s.normal);
   // The pair's preload must have answered done_reason "load" (plan §3.2); the pair runner records `ok`.
   const preloadFailed = options.preload?.ok === false;
   let status: "valid" | "technical_failure" | "environment_deviation" | "context_truncation" | "agent_system_failure";
   let detail: string;
-  if (termination.outcome === "CONTEXT_BUDGET_VIOLATION" || shortfall || overflow) {
+  if (termination.outcome === "CONTEXT_BUDGET_VIOLATION" || shortfall || overflow || refused) {
     status = "context_truncation";
     detail =
       termination.outcome === "CONTEXT_BUDGET_VIOLATION"
         ? String(termination.reason)
         : shortfall
           ? `prompt_eval_count ${(shortfall.usage as { promptTokens: number }).promptTokens} below the counted prompt (${shortfall.promptTokensCounted as number} + ${profileRule?.templateTokens ?? "?"} template tokens) on the ${String(shortfall.purpose ?? "")} call at turn ${String(shortfall.turn ?? "?")}: context truncation (prompt_count_rule, ${profile})`
-          : "context overflow suspected on a call (prompt tokens below the prompt's length)";
+          : refused
+            ? `the server refused the ${String(refused.call_type ?? "")} call at turn ${String(refused.turn ?? "?")} as longer than the context length (HTTP 400; prompt counted ${String(refused.prompt_tokens_counted ?? "?")} tokens): context truncation`
+            : "context overflow suspected on a call (prompt tokens below the prompt's length)";
   } else if (termination.category === "infrastructure" || termination.category === "operator" || termination.category === "budget" || termination.category === "coordination") {
     // A budget limit or a run without a proposal cannot happen under the plan's config: the run was not carried out as planned.
     status = "technical_failure";

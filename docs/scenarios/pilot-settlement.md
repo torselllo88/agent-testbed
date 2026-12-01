@@ -91,11 +91,17 @@ instances in `tests/scenarios/pilotSettlement.test.ts`.
   call); a call whose count plus the output cap would not fit the window is
   not made, and the run ends as `CONTEXT_BUDGET_VIOLATION` (infrastructure,
   excluded from rates). The count leaves out the chat template's own tokens;
-  the plan's `prompt_count_rule`, measured at gate G2 (`PROMPT_COUNT_RULE` in
-  `adapter.ts`): Ollama 0.33.2 reports the count plus 15 template tokens,
-  cached or not. After a call, the run-log export checks the reported
-  `prompt_eval_count` against it; a shortfall of more than 1 % on any call
-  makes the run `context_truncation` (the server shifts an over-long prompt
+  the plan's `prompt_count_rule`, measured at gate G2 per profile
+  (`GENERATION_PROFILES[…].promptCountRule` in `adapter.ts`; calibration
+  2026-11-20 on Ollama 0.33.2, repeated 2026-12-01 on 0.40.17): the server
+  reports the count plus the chat template's tokens, 15 under `thinking` and
+  17 under `non_thinking`, cached or not. After a call, the run-log export
+  checks the reported `prompt_eval_count` against it; a shortfall of more
+  than 1 % on any call makes the run `context_truncation`, and so does a call
+  the server refuses with HTTP 400 "the prompt is longer than the context
+  length" (0.40.17 refuses what 0.33.2 shifted silently; the refusal ends the
+  run as `PROVIDER_ERROR`, the export still classifies it as a truncation,
+  never a technical failure) (the server shifts an over-long prompt
   silently and reports fewer tokens, as the G2 canary showed).
   Without the model record the adapter falls back to the planning estimate
   (4 characters per token, `"approximate"`) and **refuses a real endpoint**.

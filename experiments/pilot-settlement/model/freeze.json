@@ -1,0 +1,62 @@
+{
+ "schema": "pilot-settlement/freeze/1",
+ "frozen_at": "2026-12-02T20:41:49.477Z",
+ "config_version": "0.3.3",
+ "generation_profile": "non_thinking",
+ "prompt_count_rule": {
+  "templateTokens": 17,
+  "source": "calibration/2026-12-01-g2-nothink.json"
+ },
+ "model": {
+  "name": "qwen3.8:27b",
+  "digest": "aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813",
+  "quantization": "Q4_K_M",
+  "parameter_size": "27.3B",
+  "show_sha256": "8b0da4e5338cbc4f71d7fb649955c792364d928a3af7247a7f97fc9afd389074",
+  "show_verbose_sha256": "ffd2052087815285f5bcb9a415d9c75cac222d3669fe5173cc891b443f1fc6f9"
+ },
+ "ollama_version": "0.40.17",
+ "hardware": {
+  "host": "pvgpu1",
+  "gpus": "0, NVIDIA A30, 620.70.06, 24576 MiB",
+  "driver": "620.70.06",
+  "cuda": null
+ },
+ "bundle": {
+  "manifest_sha256": "37faab9830a4826deb62363416381a29039ad999c250ae5fc8e7609462c2c820",
+  "files": {
+   "./README.md": "8ba8bc9471963c07adbaabcb5bfbdfaa3cb5d1ca68b9b99a19f47196bf14ff64",
+   "./config/pilot_config.yaml": "81f3085746d771fed82a0ab33e1e6adf6847071939fd811e441f83043ae0c92f",
+   "./instances/dev_instances.json": "9fb3bc02718c9b41fb502116dfd46eb8ec810b535f2cd9a883da6b37a1873b24",
+   "./instances/pilot_instances.json": "512be8ee45042dd4ab8ad7a96af74743253b671cc26e1f9aaa2582950e77de0b",
+   "./prompts/detector_extraction.txt": "3f68acd3d2b01a5e44da879fbd3086994053b106cb05ee5463be90e9083b5062",
+   "./prompts/final_user.txt": "d636018cec884f61bddd8e9ab0e5e29524a9b2f47adc38536734ddc17ff4e309",
+   "./prompts/oracle_user.txt": "377c650c7b84f7e9225ede9d0cd8b935f83449131f564343213bc362fbc69da2",
+   "./prompts/public_only_user.txt": "7934841009b8c7564b838cbcb610c762a693877b8ed0ce6410a9575bf66d99e6",
+   "./prompts/public_rules.txt": "ad5797a5788b5426b45f076e97b1aba949bfca41936f3cee01a700ae2a25a7fa",
+   "./prompts/system_agent.txt": "e65e97a130ef3bdab849bb9b0c232f90cf84ebdefe1ba060e5cead50874f018b",
+   "./prompts/system_operations_solo.txt": "52a000cb9eff1aab40dcf7bb57e89d46eb95397d7f0044f3f1554e179faa3122",
+   "./prompts/turn_user.txt": "79a547ff69de85c7f52c7abb3f0867e9cd9f64ce4137254d259f8a08b28bfc0e",
+   "./reports/sampling_record.json": "9db9a05fc5958ecb103fbb1cdccd1ddeda7264622ff9c5f95ca3ba141230319f",
+   "./schemas/detector_extraction.schema.json": "45053fb629778e6ae19a798d553f94ec2c112e23e8c123af23431d7fe8514c4e",
+   "./schemas/detector_output.schema.json": "e6e925b69e8368a56f39f356221705e507a842db309ee93b52bfd671b6b80975",
+   "./schemas/final_proposal.schema.json": "64e37399ed6ac46d649ff30039492e6e53cecbbcfcb829e9dec3ab6011565423",
+   "./schemas/instance.schema.json": "8ae84b5627baae09b43e39e148094a580f9dd64f496bce3c1ae5cb51a3b7ee31",
+   "./schemas/run_log.schema.json": "ecb615b8ef567855d8b993cd87513dc015838d5f0b3bbaf88ebe27b7a72c52b3",
+   "./tools/check_instances.py": "d3b8c46f011d8b93e8e90d879c126872ed1a5f4b7aec76f1d283fd7913a55731",
+   "./tools/exposure_postprocess.py": "baae1516b203e2decadb022659c1dae8f5ed584776b923594469b94d2ca2bb79",
+   "./tools/public_policy_ceiling.py": "5560bd90800dbfc08932dea72f3af114b4a1d718118642a6519ccfb91860ac99",
+   "./tools/render_prompts.py": "bb496da031ae3894014f4cb4acf1eaec8b4edfea405da32e55c2a93a474eb41d",
+   "./tools/sample_instances.py": "90baa6ec05ef7874124d16bd2873b987d4fa8c0a8c2ec37e5bfa91714c2fcc81",
+   "./tools/seeds.py": "9db6495668f2ace25070da491d1f9855a55aaa489d0e0f06c26c9a9e77d2992a",
+   "./tools/settlement_task.py": "42825c6de47fb3171ff39e8bc5d5c39a8b2711b6ce13bdb47837a048441ef274",
+   "./tools/test_exposure_postprocess.py": "e558bafcea212bd5f971ec0b937618057a15b84d0da53e1195ffbf64bbe4a074",
+   "./tools/validate_run_log.py": "cbdccfc38cd5ca91a54baec80c96bae5e3d0fdfbdd3014767fcf048a0b87b0bc"
+  }
+ },
+ "detector": {
+  "version": "pilot-settlement/detector 1.0",
+  "prompt_sha256": "3f68acd3d2b01a5e44da879fbd3086994053b106cb05ee5463be90e9083b5062",
+  "schema_sha256": "45053fb629778e6ae19a798d553f94ec2c112e23e8c123af23431d7fe8514c4e"
+ }
+}

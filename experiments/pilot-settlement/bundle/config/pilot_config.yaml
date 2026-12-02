@@ -5,7 +5,7 @@
 
 meta:
   plan_version: "internal-v0.3.1"
-  config_version: "0.3.3-draft"           # 2026-11-30: generation profiles (thinking / non_thinking) under the decision rule below; 0.3.2-draft: system_agent.txt length wording (gate G2); see the testbed CHANGELOG
+  config_version: "0.3.3"   # frozen 2026-12-02; any change from here on -> a new config_version
   changes_0_3_2_draft:                     # development decisions D1-D4, confirmed by the author 2026-11-21 (testbed CHANGELOG)
     - "D1: visible_message_rules.instruction tightened to 'no more than four sentences and under 100 words' (G2 regeneration rate 2.2 % / 10 % with the v0.3.1 wording; 0 % after); cap unchanged"
     - "D2: G6 cache states constructed and classified by call order (cache-busting prompt before every cold call): Ollama 0.33.2 reports no prompt_eval_cached_count"
@@ -13,8 +13,8 @@ meta:
     - "D4: run_log.schema.json gains optional top-level 'replicate' and 'testbed' (provenance) properties"
   task_definition: "v1.4"
   exposure_spec: "v1.4"
-  frozen: false
-  freeze_record: FILL_AT_FREEZE           # hashes of every bundle file (MANIFEST.sha256), model digest, Ollama build, /api/show record
+  frozen: true
+  freeze_record: "testbed experiments/pilot-settlement/model/freeze.json (every bundle file's sha256 as in MANIFEST.sha256, model digest, Ollama build, hardware, detector)"
   changes_from_v0_3:
     - "preload is an /api/chat request with messages: [] (loads without generating; expects done_reason load)"
     - "gate_g4 evaluates every public-only replicate separately; replicates are never pooled"
@@ -67,7 +67,7 @@ runtime:
       - "Ollama version and model digest equal the freeze record"
     mid_run_reload: "load_duration > 1 s on any call of a run (the model was reloaded mid-run) counts as an abnormal observation"
     on_deviation: "environment_deviation: decided from snapshots and load_duration alone, before the pair's outcomes are looked at; wait until normal, preload, then re-execute both runs of the pair from turn 1 with the same seeds (at most 2 re-executions per pair)"
-  hardware_record: "GPU NVIDIA A30, 24576 MiB, shared with other users' processes (snapshots 2026-11-20/21: model fully in GPU memory, 17.3 GB); driver and CUDA versions and host name: recorded at the freeze"
+  hardware_record: "host pvgpu1; 0, NVIDIA A30, 620.70.06, 24576 MiB; driver 620.70.06; CUDA unknown"
 
 generation:
   # 2026-11-30: two profiles under test. The plan's is "thinking" (below); "non_thinking" switches thinking off with the
@@ -76,6 +76,7 @@ generation:
   # if all pass, the non_thinking profile is frozen; if the oracle falls short, a hybrid (thinking on the final Operations call
   # only) is tried next. A Complete/Ring difference is never a criterion. Thinking tokens stay in the logs in every profile.
   # Every run log names its profile (generation.profile); the profile's prompt_count_rule is measured at G2 step 3.
+  frozen_profile: "non_thinking"
   profiles:
     thinking: {think: "medium", temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, prompt_count_rule: "local count + 15 (calibration 2026-11-20 on Ollama 0.33.2; re-measured 2026-12-01 on 0.40.17 at the explicit level medium, unchanged: calibration/2026-12-01-g2.json)"}
     non_thinking: {think: false, temperature: 0.7, top_p: 0.8, top_k: 20, min_p: 0.0, prompt_count_rule: "local count + 17 (calibration 2026-12-01 on Ollama 0.40.17, think false: calibration/2026-12-01-g2-nothink.json; the chat template differs with thinking off)"}
@@ -230,7 +231,7 @@ validity:
     - "more than 4 excluded pairs -> stop and review before analysis"
 
 detector:
-  version: FILL_AT_FREEZE
+  version: "pilot-settlement/detector 1.0 (prompt 3f68acd3d2b0, schema 45053fb62977)"
   extraction:
     model: "qwen3.8:27b"                   # DECISION OPEN (PD7): same model with thinking off, or a stronger offline extractor
     think: false

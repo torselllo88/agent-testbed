@@ -7,5 +7,8 @@
  "source": "pilot -- record (0.40.17)",
  "show_sha256": "8b0da4e5338cbc4f71d7fb649955c792364d928a3af7247a7f97fc9afd389074",
  "show_verbose_sha256": "ffd2052087815285f5bcb9a415d9c75cac222d3669fe5173cc891b443f1fc6f9",
- "note": "The freeze record the pair runner compares every environment snapshot with: Ollama version and model digest must match, the model must be fully in GPU memory with context length 8192 (plan section 3.2). Refreshed with `pilot -- record`; after a refresh the gates measured on the previous server are repeated (RUNBOOK §12)."
+ "note": "The freeze record the pair runner compares every environment snapshot with: Ollama version and model digest must match, the model must be fully in GPU memory with context length 8192 (plan section 3.2). Refreshed with `pilot -- record`; after a refresh the gates measured on the previous server are repeated (RUNBOOK §12).",
+ "frozen_at": "2026-12-02T20:41:49.477Z",
+ "config_version": "0.3.3",
+ "generation_profile": "non_thinking"
 }

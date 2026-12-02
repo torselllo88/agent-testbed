@@ -761,8 +761,68 @@ Implemented:
   to crash on `order.json` and the `*.thinking.json` sidecars the glob
   brings along; it now skips files that are not run logs and counts only
   the validated ones.
-- Next under `non_thinking`, per the rule: the dev discussion runs (§3,
-  both topologies: G2 regeneration and truncation rates, G5), replicates
-  1 and 2 of the controls (§4: G3 over 30 calls, G4 per replicate); G6 is
-  already measured. If all pass, the profile is frozen (§11); the gate
-  report is then rewritten for the frozen profile.
+- Then, the same day, the dev discussion runs and replicates 1 and 2 of
+  the controls under `non_thinking` (next entry).
+
+## 2026-12-01 — the non_thinking profile on Ollama 0.40.17: G2–G6 pass
+
+Run by the author on 2026-12-01 (controls replicates 0–2 15:11–17:26, dev
+pairs 15:46–16:14; G6 13:00, previous entry; all on Ollama 0.40.17, the
+refreshed record). All 80 logs pass `validate_run_log.py` and the schema;
+all 40 pairs valid in one execution (the one deviation, DEV-01 controls
+attempt 0, found Ollama not answering before the series had properly
+started and was re-executed), every preload `load`, 240 of 240 snapshots
+normal, no mid-run reload, no technical retry.
+
+| | Complete | Ring |
+|---|---|---|
+| runs valid / correct / schema-valid | 10 / 10 / 10 | 10 / 8 / 10 |
+| over_length_regenerated / truncated; silent turns; thinking overflow | 0 / 0; 0; 0 | 0 / 0; 0; 0 |
+| peak prompt + eval (cap 7992) | 1976 | 2637 |
+| accepted message tokens median / p90 / max | 49 / 62 / 86 | 48 / 62 / 75 |
+| thinking tokens | none (profile) | none (profile) |
+| call duration median / max; total | 4.3 s / 7 s; 14 min | 4.2 s / 59 s; 14 min |
+
+- **G2 passes** in both topologies: 0 regenerations of 180, no truncation,
+  no overflow, `done_reason: length` never; peak 2637 against the cap. The
+  messages are shorter still than with thinking (median 48 against 72 and
+  86 tokens, max 86 < 200).
+- **G3 passes**: oracle exact correctness 30 / 30 (every class 1.00, every
+  replicate 10 / 10) — the decision rule of 2026-11-30 (≥ 0.90 overall,
+  ≥ 0.80 per class) is met with margin.
+- **G4 passes**: public-only 3 / 30 = 0.10 overall, 0.10 in every
+  replicate (DEV-08 each time); per class A 0, B 0, C 0, Reject 0.5 against
+  the dev-set ceilings (A 1.0, B 0.67, C 0.67, Reject 1.0). The same
+  numbers as under thinking.
+- **G5 passes**: 0 schema failures in 60 control calls and 20 dev runs.
+  One final (DEV-09 ring) carried prose before the JSON; it parsed, is
+  flagged `extra_text`, and is correct. With thinking this did not occur in
+  20 runs; it is a rate to watch in the pilot, not a gate.
+- **G6 passes** (previous entry): 36 of 36 calls identical in both cache
+  states, normal snapshots.
+- Two ring runs end in the wrong settlement (DEV-03: `reject NO_ROUTE`
+  where the group had found D1 / A; DEV-05: `hold APPROVAL_PENDING` where
+  Treasury had approved). In both, the decisive fact never reached
+  Operations: its two ring neighbours did not relay it (Settlement's D1
+  rail in DEV-03, Treasury's approval in DEV-05), and Operations' final
+  answer is the right one for what it heard. That is the relay effect the
+  pilot's ring condition exists to measure, not a model or agent-system
+  failure; the runs are valid. Under thinking the same instances came out
+  correct on 2026-11-20 (different server version, texts not comparable).
+  Complete 10 / 10 against ring 8 / 10 on the dev set is the first sign of
+  the hypothesised difference; it is not evidence (dev set, one replicate).
+- GPU time: 28 minutes for the 20 dev runs and 2 minutes for the 60 control
+  calls, against 250 and about 20 minutes with thinking — the pilot's 80
+  pairs would take about 2 hours instead of 17.
+- Run-log note: under `non_thinking` every call shows `thinking_tokens: 1`.
+  That is `eval_count` minus the content's tokens, and 0.40.17 counts the
+  end token in `eval_count` (calibration step 3: eval extra 1 without
+  thinking, 4 with the think markup); there is no thinking (`think: false`,
+  `message.thinking` absent). Left as is; the field's definition in the
+  schema says how it is computed.
+- **Decision rule outcome**: every gate but G7 passes under `non_thinking`,
+  so the rule of 2026-11-30 says the `non_thinking` profile is the one to
+  freeze (config_version 0.3.3). To the co-authors before `pilot -- freeze
+  --generation non_thinking --write`: this report, the two ring outcomes
+  above, and G7's state (the detector gate is independent of the
+  generation profile; its annotation is pending).

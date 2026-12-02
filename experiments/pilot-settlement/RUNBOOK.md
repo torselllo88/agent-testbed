@@ -232,6 +232,12 @@ thinking profile runs. In this order:
 3. If the oracle passed: §3, §4 (replicates 1 and 2) and §5 with
    `--generation non_thinking`, into new folders; validate; bring back.
 
+   Done 2026-12-01 (`dev-nothink-2026-12-01`, `controls-nothink-2026-12-01`
+   replicates 0–2, `g6-2026-12-01-nothink.json`): G2–G6 pass; the gate
+   report is in the CHANGELOG (2026-12-01). The rule picks `non_thinking`
+   for the freeze (§11, `--generation non_thinking`), once the co-authors
+   have seen the report.
+
 ## 9. G7 — the detector's validation set and its annotation (plan §8.4, §8.5)
 
 Needs no GPU: it runs on the laptop over the dev logs and the detector's

@@ -826,3 +826,31 @@ normal, no mid-run reload, no technical retry.
   --generation non_thinking --write`: this report, the two ring outcomes
   above, and G7's state (the detector gate is independent of the
   generation profile; its annotation is pending).
+
+## 2026-12-02 — config_version 0.3.3 frozen (profile `non_thinking`)
+
+- `pilot -- freeze --generation non_thinking --write` run on pvgpu1 at
+  20:41 UTC (commit 19a3c86): `frozen: true`, `config_version: "0.3.3"`,
+  `frozen_profile: "non_thinking"`, the prompt-count rule +17
+  (calibration/2026-12-01-g2-nothink.json), detector 1.0 (prompt
+  3f68acd3d2b0, schema 45053fb62977), hardware "host pvgpu1; NVIDIA A30,
+  24576 MiB; driver 620.70.06; CUDA unknown" (the freeze found no
+  `CUDA Version:` line in `nvidia-smi`'s output; recorded as unknown, which
+  the pair runner does not check).
+  `model/freeze.json` lists all 27 bundle files' hashes and the manifest's;
+  `model/record.json` carries `frozen_at`, `config_version`,
+  `generation_profile` for the pair runner. From here on any change to the
+  bundle is a new config_version. The pilot (RUNBOOK §10) may run.
+- CI after the freeze: three test files copy the real bundle and expected
+  the unfrozen one — `pilotRecord` (a refresh of a frozen configuration is
+  refused, so the scratch copy is set back to `frozen: false`),
+  `pilotFreeze` (the scratch copy is unfrozen by `unfreeze()` — version
+  "0.3.3-draft", FILL_AT_FREEZE fields, no `frozen_profile`, the pair
+  runner's record without the freeze fields — so the tests exercise the
+  freeze itself), `pilotSettlement` (the run log's `config_version` is
+  "0.3.3" now). 459 / 459.
+- `.gitattributes` (`* text=auto eol=lf`): a Windows checkout with
+  `core.autocrlf=true` had turned the files of the freeze commit into CRLF,
+  which breaks the manifest's hashes and every line-by-line parse of the
+  bundle (the manifest, the yaml, the records are written on the node with
+  LF). The attribute pins LF in every checkout; the node is unaffected.

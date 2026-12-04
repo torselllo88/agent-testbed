@@ -56,7 +56,8 @@ describe("pilot settlement: the model record refreshed from the server", () => {
     const { thinking: _levels, ...showBefore } = JSON.parse(fs.readFileSync(path.join(modelDir, "show.json"), "utf8")) as Record<string, unknown>;
     fs.writeFileSync(path.join(modelDir, "show.json"), JSON.stringify(showBefore));
     const yamlFile = path.join(bundleDir, "config", "pilot_config.yaml");
-    fs.writeFileSync(yamlFile, fs.readFileSync(yamlFile, "utf8").replace(/^(  ollama_version: )"0\.40\.17"/m, `$1"${OLD_VERSION}"`).replace(/^(  api_show_record: ".*?)\(2026-12-01, Ollama 0\.40\.17\)/m, `$1(2026-11-17, Ollama ${OLD_VERSION})`));
+    // The config as it stood before the freeze of 2026-12-02 (a refresh of a frozen one is refused).
+    fs.writeFileSync(yamlFile, fs.readFileSync(yamlFile, "utf8").replace(/^(  ollama_version: )"0\.40\.17"/m, `$1"${OLD_VERSION}"`).replace(/^(  api_show_record: ".*?)\(2026-12-01, Ollama 0\.40\.17\)/m, `$1(2026-11-17, Ollama ${OLD_VERSION})`).replace(/^(  frozen: )true/m, "$1false"));
   });
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 

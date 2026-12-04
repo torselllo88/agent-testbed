@@ -333,6 +333,9 @@ bring the whole folder back at the end. The controls on the pilot set
 
 ## 11. The freeze (plan §12 step 7)
 
+**Done 2026-12-02**: config_version 0.3.3, profile `non_thinking` (commit
+19a3c86; CHANGELOG 2026-12-02). Kept for the next configuration.
+
 After every development gate has passed on the configuration that will
 run, and the co-authors have agreed to it. On the node, with the server up
 and the model it serves being the recorded one:

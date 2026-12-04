@@ -27,6 +27,26 @@ function scripted(o: { version?: string; digest?: string; show?: Record<string, 
   };
   return fetchFn;
 }
+/**
+ * The real bundle has been frozen (2026-12-02, config_version 0.3.3, profile non_thinking): the scratch
+ * copy is put back into the state a freeze starts from, so the tests exercise the freeze itself.
+ */
+function unfreeze(bundleDir: string, modelDir: string): void {
+  const yamlFile = path.join(bundleDir, "config/pilot_config.yaml");
+  const yaml = fs
+    .readFileSync(yamlFile, "utf8")
+    .replace(/^  config_version: "0\.3\.3".*$/m, '  config_version: "0.3.3-draft"')
+    .replace(/^  frozen: true$/m, "  frozen: false")
+    .replace(/^  freeze_record: ".*"$/m, "  freeze_record: FILL_AT_FREEZE")
+    .replace(/^  hardware_record: ".*"$/m, "  hardware_record: FILL_AT_FREEZE")
+    .replace(/^  frozen_profile: ".*"\r?\n/m, "")
+    .replace(/^  version: "pilot-settlement\/detector .*"$/m, "  version: FILL_AT_FREEZE");
+  if (/^  frozen: true|^  frozen_profile:/m.test(yaml)) throw new Error("the scratch config is still frozen");
+  fs.writeFileSync(yamlFile, yaml);
+  const recordFile = path.join(modelDir, "record.json");
+  const { frozen_at: _a, config_version: _b, generation_profile: _c, ...record } = JSON.parse(fs.readFileSync(recordFile, "utf8")) as Record<string, unknown>;
+  fs.writeFileSync(recordFile, JSON.stringify(record, null, 1));
+}
 const nvidia = () => ({ gpus: "0, NVIDIA A30, 580.65.06, 24576 MiB", cuda: "13.0", driver: "580.65.06" });
 
 describe("pilot settlement: the freeze record", () => {
@@ -38,14 +58,15 @@ describe("pilot settlement: the freeze record", () => {
     bundleDir = path.join(dir, "bundle");
     modelDir = path.join(dir, "model");
     // A scratch bundle: the real files the manifest lists, copied, so the manifest can be recomputed.
-    for (const line of fs.readFileSync(path.join(BUNDLE_DIR, "MANIFEST.sha256"), "utf8").split("\n").filter((l) => l.trim())) {
-      const name = line.split("  ")[1]!.replace(/^\.\//, "");
+    for (const line of fs.readFileSync(path.join(BUNDLE_DIR, "MANIFEST.sha256"), "utf8").split(/\r?\n/).filter((l) => l.trim())) {
+      const name = line.trim().split("  ")[1]!.replace(/^\.\//, "");
       fs.mkdirSync(path.dirname(path.join(bundleDir, name)), { recursive: true });
       fs.copyFileSync(path.join(BUNDLE_DIR, name), path.join(bundleDir, name));
     }
     fs.copyFileSync(path.join(BUNDLE_DIR, "MANIFEST.sha256"), path.join(bundleDir, "MANIFEST.sha256"));
     fs.mkdirSync(modelDir);
     for (const f of ["show.json", "record.json"]) fs.copyFileSync(path.join(MODEL_DIR, f), path.join(modelDir, f));
+    unfreeze(bundleDir, modelDir);
   });
   afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 

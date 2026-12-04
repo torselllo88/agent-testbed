@@ -1,0 +1,3 @@
+# Checked out with LF everywhere: the bundle manifest, the records and the fixtures are hashed
+# and parsed line by line, and the node (Linux) writes them with LF.
+* text=auto eol=lf

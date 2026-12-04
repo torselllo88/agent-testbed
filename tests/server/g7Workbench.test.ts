@@ -12,7 +12,7 @@ import { createInMemoryDb } from "../../src/persistence/db.js";
 import { ScenarioRepository } from "../../src/persistence/scenarioRepository.js";
 import { BUILTIN_SCENARIOS, createEvaluatorRegistry, registerBuiltinStubs } from "../../src/scenarios/index.js";
 import { DEMO_DATA_DIR } from "../../src/scenarios/pilotSettlement/demoData.js";
-import { candidates, draw, writeDraw, type GoldMessage } from "../../src/scenarios/pilotSettlement/detector/validation.js";
+import { candidates, draw, syntheticCandidates, withSynthetic, writeDraw, type GoldMessage } from "../../src/scenarios/pilotSettlement/detector/validation.js";
 import { createApp } from "../../src/server/app.js";
 
 /**
@@ -55,7 +55,9 @@ describe.skipIf(!available)("internal workbench: G7 annotation API", () => {
     // A draw as `pilot -- g7 sample` writes it, with the sources relative to the draw directory.
     const outDir = path.join(logsDir, "g7", "draw-1");
     const rel = (p: string) => path.relative(outDir, p).split(path.sep).join("/");
-    writeDraw(draw(candidates(LOGS, DETECTOR), { seed: 20261201 }), outDir, { logsDir: rel(LOGS), detectorDir: rel(DETECTOR) });
+    // One synthetic message in the tuning half, standing in for turn 4 of DEV-01-RING.
+    const synthetic = syntheticCandidates([{ id: "SYN-T01", half: "tuning", run_id: "DEV-01-RING", turn: 4, text: "I think Treasury approval is probably approved.", phenomena: ["hedged_statement", "unsourced_claim"] }], LOGS, DETECTOR);
+    writeDraw(withSynthetic(draw(candidates(LOGS, DETECTOR), { seed: 20261201 }), synthetic), outDir, { logsDir: rel(LOGS), detectorDir: rel(DETECTOR) });
     fs.mkdirSync(path.join(logsDir, "g7", "not-a-draw"));
     base = await start(true);
     plainBase = await start(false);
@@ -73,7 +75,7 @@ describe.skipIf(!available)("internal workbench: G7 annotation API", () => {
     expect(body.draws).toHaveLength(1);
     expect(body.draws[0]).toMatchObject({ id: "draw-1", seed: 20261201, source: { available: true } });
     expect(body.draws[0].source.logsDir).not.toMatch(/^[A-Za-z]:|^\//); // relative, never a machine's path
-    expect(body.draws[0].halves.tuning).toMatchObject({ messages: 30, annotations: [{ annotator: "draft", annotated: 0, messages: 30 }] });
+    expect(body.draws[0].halves.tuning).toMatchObject({ messages: 31, annotations: [{ annotator: "draft", annotated: 0, messages: 31 }] } /* 30 drawn + 1 synthetic */);
     expect(body.draws[0].coverage.tuning.own_direct_fact).toBeGreaterThanOrEqual(5);
   });
 
@@ -81,7 +83,7 @@ describe.skipIf(!available)("internal workbench: G7 annotation API", () => {
     const fresh = await call("GET", `${base}/api/pilot/g7/draw-1/tuning?annotator=anna`);
     expect(fresh.status).toBe(200);
     expect(fresh.body).toMatchObject({ draw: "draw-1", half: "tuning", annotator: "anna", exists: false, saved_at: null });
-    expect(fresh.body.messages).toHaveLength(30);
+    expect(fresh.body.messages).toHaveLength(31);
     expect(fresh.body.messages.every((m: GoldMessage) => m.annotator === "detector-draft")).toBe(true);
 
     const messages = fresh.body.messages as GoldMessage[];
@@ -135,6 +137,14 @@ describe.skipIf(!available)("internal workbench: G7 annotation API", () => {
     expect(ctx.body.role_card).toContain(`(${m.sender})`);
     expect(ctx.body.before.every((b: { turn: number; sender: string; recipients: string[]; direction: string }) => b.turn < m.turn && (b.direction === "sent" ? b.sender === m.sender : b.recipients.includes(m.sender)))).toBe(true);
     expect((await call("GET", `${base}/api/pilot/g7/draw-1/context/DEV-01-COMPLETE%23999`)).status).toBe(404);
+    // A synthetic message: the context of the turn it stands in for.
+    const syn = (body.messages as GoldMessage[]).find((x) => x.id === "SYN-T01")!;
+    expect(syn).toMatchObject({ synthetic: true, topology: "synthetic", run_id: "DEV-01-RING", turn: 4 });
+    const sctx = await call("GET", `${base}/api/pilot/g7/draw-1/context/SYN-T01`);
+    expect(sctx.status).toBe(200);
+    expect(sctx.body).toMatchObject({ sender: syn.sender, synthetic: true, run_id: "DEV-01-RING", turn: 4 });
+    expect(sctx.body.before.every((b: { turn: number }) => b.turn < 4)).toBe(true);
+    expect((await call("GET", `${base}/api/pilot/g7/draw-1/context/SYN-NONE`)).status).toBe(404);
   });
 
   it("scores a saved file and measures the agreement of two files", async () => {

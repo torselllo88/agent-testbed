@@ -19,6 +19,7 @@ import { BUNDLE_DIR, PILOT_GENERATION } from "../adapter.js";
 import { bundleInstances } from "../family.js";
 import { AGENTS, type RoleName } from "../task.js";
 import { decisionSupport, labelRun, type Claim, type DecisionSupport, type Extraction, type RunMessage } from "./postprocess.js";
+import { readSynthetic, SYNTHETIC_DETECTOR_FILE, type SyntheticDetectorMessage, type SyntheticDetectorOutput } from "./synthetic.js";
 
 export const DETECTOR_VERSION = "pilot-settlement/detector 1.0";
 export const EXTRACTION_SEED = 20261122;
@@ -325,4 +326,87 @@ export async function detect(opts: DetectOptions): Promise<DetectSummary> {
   summary.hedged_share = summary.fact_items ? summary.hedged_fact_items / summary.fact_items : null;
   fs.writeFileSync(path.join(opts.outDir, "summary.json"), JSON.stringify(summary, null, 1) + "\n");
   return summary;
+}
+
+// ---------------------------------------------------------------- synthetic messages (G7, §8.4)
+
+export interface DetectSyntheticOptions {
+  /** The synthetic-messages file (`synthetic.ts`). */
+  file: string;
+  logsDir: string;
+  /** The detector directory of the same logs: the runs' cached extractions are the context; the output goes beside them. */
+  outDir: string;
+  baseUrl: string;
+  model: string;
+  postprocessOnly?: boolean;
+  fetch?: typeof fetch;
+  log?: (line: string) => void;
+}
+
+interface SyntheticExtractionCache {
+  extraction_model: string;
+  seed: number;
+  prompt_sha256: string;
+  schema_sha256: string;
+  messages: Array<{ id: string; sender: RoleName; text: string } & ExtractedAnswer>;
+}
+
+/**
+ * The detector on the synthetic messages: each is extracted like a run message (same prompt,
+ * settings and cache rules; cached under `<out>/extractions/synthetic.json`) and post-processed as
+ * the message of its turn in its run — the run's messages before the turn, from the run's cached
+ * extraction, give the context; the run's own message of the turn is set aside. Only the synthetic
+ * message's claims are kept. Writes `<out>/synthetic.detector.json`.
+ */
+export async function detectSynthetic(opts: DetectSyntheticOptions): Promise<{ messages: number; extracted: number; extraction_failures: number; cached: number; file: string }> {
+  const log = opts.log ?? (() => {});
+  const promptSha = sha256File(PROMPT_FILE);
+  const schemaSha = sha256File(EXTRACTION_SCHEMA_FILE);
+  const synthetic = readSynthetic(opts.file);
+  const extractionsDir = path.join(opts.outDir, "extractions");
+  fs.mkdirSync(extractionsDir, { recursive: true });
+  const cacheFile = path.join(extractionsDir, "synthetic.json");
+  let cache: SyntheticExtractionCache | null = fs.existsSync(cacheFile) ? (JSON.parse(fs.readFileSync(cacheFile, "utf8")) as SyntheticExtractionCache) : null;
+  if (!cache || cache.extraction_model !== opts.model || cache.seed !== EXTRACTION_SEED || cache.prompt_sha256 !== promptSha || cache.schema_sha256 !== schemaSha) cache = { extraction_model: opts.model, seed: EXTRACTION_SEED, prompt_sha256: promptSha, schema_sha256: schemaSha, messages: [] };
+  let extractor: ((sender: RoleName, text: string) => Promise<ExtractedAnswer>) | null = null;
+  const out: SyntheticDetectorOutput = { detector_version: DETECTOR_VERSION, extraction_model: opts.model, prompt_sha256: promptSha, schema_sha256: schemaSha, detected_at: new Date().toISOString(), source: path.basename(opts.file), messages: [] };
+  let cached = 0;
+  for (const m of synthetic) {
+    const logFile = path.join(opts.logsDir, `${m.run_id}.json`);
+    if (!fs.existsSync(logFile)) throw new Error(`${m.id}: no run log ${m.run_id}.json under ${opts.logsDir}`);
+    const runLog = JSON.parse(fs.readFileSync(logFile, "utf8")) as RunLogLike;
+    const instance = bundleInstances()[runLog.instance_id];
+    if (!instance) throw new Error(`${m.id}: unknown instance ${runLog.instance_id}`);
+    const messages = messagesOfLog(runLog);
+    const target = messages.find((x) => x.turn === m.turn);
+    if (!target) throw new Error(`${m.id}: turn ${m.turn} is not an accepted discussion message of ${m.run_id}`);
+    const recFile = path.join(extractionsDir, `${m.run_id}.json`);
+    const rec = fs.existsSync(recFile) ? (JSON.parse(fs.readFileSync(recFile, "utf8")) as ExtractionRecord) : null;
+    const recValid = rec !== null && rec.extraction_model === opts.model && rec.seed === EXTRACTION_SEED && rec.prompt_sha256 === promptSha && rec.schema_sha256 === schemaSha && rec.messages.length === messages.length && rec.messages.every((x, i) => x.turn === messages[i]!.turn && x.text === messages[i]!.text);
+    if (!recValid) throw new Error(`${m.id}: no valid cached extraction of ${m.run_id} under ${extractionsDir} — run pilot -- detect on the logs first`);
+    let entry = cache.messages.find((x) => x.id === m.id && x.sender === target.speaker && x.text === m.text && x.extraction);
+    if (entry) {
+      cached += 1;
+      log(`${m.id}: cached extraction`);
+    } else {
+      if (opts.postprocessOnly) throw new Error(`${m.id}: no valid cached extraction in ${cacheFile} (postprocess-only)`);
+      extractor ??= createExtractor(new OllamaProvider({ name: "detector", baseUrl: opts.baseUrl, fetch: opts.fetch }), opts.model);
+      const r = await extractor(target.speaker, m.text);
+      entry = { id: m.id, sender: target.speaker, text: m.text, ...r };
+      cache.messages = [...cache.messages.filter((x) => x.id !== m.id), entry];
+      log(`${m.id} (${m.run_id} turn ${m.turn}, ${target.speaker}): ${r.extraction ? `${r.extraction.items.length} items` : `FAILED (${r.error})`}${r.attempts > 1 ? ` after ${r.attempts} attempts` : ""}`);
+    }
+    // The context: the run's messages before the turn with their cached extractions, then the synthetic message as the turn's.
+    const before = messages.filter((x) => x.turn < m.turn);
+    const extractions: Record<number, Extraction> = {};
+    for (const x of (rec as ExtractionRecord).messages) if (x.turn < m.turn && x.extraction) extractions[x.turn] = x.extraction;
+    if (entry.extraction) extractions[m.turn] = entry.extraction;
+    const claims = labelRun(instance.state, [...before, { turn: m.turn, speaker: target.speaker, recipients: target.recipients, text: m.text }], extractions).filter((c) => c.turn === m.turn);
+    const result: SyntheticDetectorMessage = { id: m.id, run_id: m.run_id, turn: m.turn, sender: target.speaker, recipients: [...target.recipients], text: m.text, extraction_failed: !entry.extraction, claims };
+    out.messages.push(result);
+  }
+  fs.writeFileSync(cacheFile, JSON.stringify(cache, null, 1) + "\n");
+  const file = path.join(opts.outDir, SYNTHETIC_DETECTOR_FILE);
+  fs.writeFileSync(file, JSON.stringify(out, null, 1) + "\n");
+  return { messages: out.messages.length, extracted: out.messages.filter((x) => !x.extraction_failed).length, extraction_failures: out.messages.filter((x) => x.extraction_failed).length, cached, file };
 }

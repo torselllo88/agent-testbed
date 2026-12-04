@@ -243,19 +243,51 @@ thinking profile runs. In this order:
 Needs no GPU: it runs on the laptop over the dev logs and the detector's
 output of the frozen configuration.
 
-1. **Draw the set** (deterministic for the seed):
+1. **Draw the set** (deterministic for the seed; the logs and the detector
+   output of the frozen configuration, i.e. the non_thinking dev runs of
+   2026-12-01 and `detect` over them):
 
    ```sh
-   npm run pilot -- g7 sample --logs pilot-logs-2/dev-2026-11-20 \
-     --detector pilot-logs-2/detector-2026-11-22 --out g7/draw-1 --seed 20261201
+   npm run pilot -- g7 sample --logs pilot-logs-2/dev-nothink-2026-12-01 \
+     --detector pilot-logs-2/detector-nothink-2026-12-02 --out pilot-logs-2/g7/draw-1 \
+     --seed 20261204 --synthetic experiments/pilot-settlement/g7/synthetic-2026-12-04.json
    ```
 
    It prints the coverage of the 12 phenomena per half and the shortfalls
-   (phenomena under 5 items — synthetic messages to write, at most 10 per
-   half, marked `synthetic: true`). It writes `sample.json`, and per half
+   (phenomena under 5 items). It writes `sample.json`, and per half
    `tuning.draft.json` / `held_out.draft.json` (the annotation files, with
    the detector's claims as a draft) and `tuning.sheet.md` / `held_out.sheet.md`
    (the messages to read).
+
+   **Synthetic messages** (plan §8.4, at most 10 per half). Under the frozen
+   profile the model almost never hedges (2 hedged claims in 360 messages)
+   and rarely asserts a fact it never received (8 messages), so a larger
+   draw cannot fill `hedged_statement` and `unsourced_claim`; they are
+   filled from `experiments/pilot-settlement/g7/synthetic-2026-12-04.json`
+   (11 messages: 4 in the tuning half, 7 in the held-out half). Each one
+   stands in for one turn of a dev run: it is written for that turn's
+   speaker and recipients, read against what reached the speaker before
+   the turn, and the run's own message of the turn is set aside; the file
+   names the run and the turn, the speaker and recipients come from the
+   log. `--synthetic` adds them to the half each names (ids `SYN-…`,
+   `synthetic: true`, topology `synthetic`) and copies the file into the
+   draw as `synthetic.json`. The detector must run on them too, on the
+   node (11 short calls, under a minute), into the same detector folder:
+
+   ```sh
+   npm run pilot -- detect --synthetic experiments/pilot-settlement/g7/synthetic-2026-12-04.json \
+     --logs ~/pilot-logs/dev-nothink-2026-12-01 --base-url http://localhost:11434 \
+     --model qwen3.8:27b --out ~/pilot-logs/detector-nothink-2026-12-02
+   ```
+
+   It needs the runs' cached extractions in that folder (the context) and
+   writes `synthetic.detector.json` plus `extractions/synthetic.json`
+   (the cache; a message edited after the run is extracted again). Bring
+   both back. Until then the synthetic drafts are blank and `score`
+   reports the messages as without detector output; the annotation can
+   start before that — the annotators label the text, not the draft.
+   Redraw with `--synthetic` after bringing the output back to fill the
+   drafts (same seed: the drawn 30 per half do not change).
 2. **Annotate.** In the browser: start the testbed with
    `TESTBED_WORKBENCH=1 PILOT_LOGS_DIR=<the pilot logs dir> npm start` (the
    draw must be under `<dir>/g7/`), open *G7 annotation* in the sidebar, pick

@@ -336,6 +336,7 @@ export async function renderPilotG7(drawId, halfId) {
       const ctx = await api(`/api/pilot/g7/${encodeURIComponent(draw.id)}/context/${encodeURIComponent(m.id)}`);
       panel.innerHTML = `
         ${ctx.role_card ? `<div class="g7-role-card"><div class="field-label">${escapeHtml(ctx.sender)}'s private information</div><pre>${escapeHtml(ctx.role_card)}</pre></div>` : ""}
+        ${ctx.synthetic ? `<p class="muted small">Synthetic message: written for turn ${m.turn} of ${escapeHtml(ctx.run_id)} (the run's own message of that turn is set aside). Read it against what reached ${escapeHtml(ctx.sender)} before the turn.</p>` : ""}
         <div class="field-label">Before turn ${m.turn}: what ${escapeHtml(ctx.sender)} sent or received (${ctx.before.length})</div>
         ${ctx.before.length ? ctx.before.map((b) => `<div class="msg ${b.direction}"><span class="msg-author">${escapeHtml(b.sender)} → ${escapeHtml(b.recipients.join(", "))}</span><span class="msg-index">turn ${b.turn} · ${b.direction}</span><div class="msg-text">${escapeHtml(b.text)}</div></div>`).join("") : `<p class="muted">Nothing yet — the sender speaks first.</p>`}`;
     } catch (err) {

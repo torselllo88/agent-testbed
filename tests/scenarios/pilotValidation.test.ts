@@ -3,7 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEMO_DATA_DIR } from "../../src/scenarios/pilotSettlement/demoData.js";
-import { agreement, candidates, draftOf, draw, MIN_ITEMS_PER_PHENOMENON, PHENOMENA, readGold, score, writeDraw, type GoldMessage } from "../../src/scenarios/pilotSettlement/detector/validation.js";
+import { messagesOfLog } from "../../src/scenarios/pilotSettlement/detector/detect.js";
+import { readSynthetic, SYNTHETIC_DETECTOR_FILE, SYNTHETIC_SCHEMA } from "../../src/scenarios/pilotSettlement/detector/synthetic.js";
+import { agreement, candidates, draftOf, draw, MIN_ITEMS_PER_PHENOMENON, PHENOMENA, readGold, score, SYNTHETIC_MAX_PER_HALF, syntheticCandidates, withSynthetic, writeDraw, type GoldMessage } from "../../src/scenarios/pilotSettlement/detector/validation.js";
 
 /**
  * G7 tooling on the research demo's dataset (the dev logs and the detector's output of 2026-11-22):
@@ -133,5 +135,68 @@ describe.skipIf(!available)("pilot settlement G7: the validation set", () => {
     const differ = agreement(anna, boris);
     expect(differ.disagreements).toEqual([target.id]);
     expect(differ.base_claim.precision!).toBeLessThan(1); // anna has claims boris dropped
+  });
+
+  it("adds synthetic messages to the half they name, placed in their run's turn, and scores them only with the detector's output on them", () => {
+    const synthFile = path.join(out, "synthetic.json");
+    const text = "I think Compliance may have authorized D2.";
+    fs.writeFileSync(
+      synthFile,
+      JSON.stringify({
+        schema: SYNTHETIC_SCHEMA,
+        messages: [
+          { id: "SYN-T01", half: "tuning", run_id: "DEV-01-RING", turn: 2, text, phenomena: ["hedged_statement", "unsourced_claim"] },
+          { id: "SYN-H01", half: "held_out", run_id: "DEV-01-COMPLETE", turn: 3, text: "Treasury approval is probably approved.", phenomena: ["hedged_statement"] },
+        ],
+      })
+    );
+    const synth = syntheticCandidates(readSynthetic(synthFile), LOGS, DETECTOR);
+    expect(synth.map((c) => c.id)).toEqual(["SYN-T01", "SYN-H01"]);
+    const turn2 = messagesOfLog(JSON.parse(fs.readFileSync(path.join(LOGS, "DEV-01-RING.json"), "utf8"))).find((m) => m.turn === 2)!;
+    expect(synth[0]).toMatchObject({ topology: "synthetic", synthetic: true, half: "tuning", run_id: "DEV-01-RING", turn: 2, sender: turn2.speaker, recipients: turn2.recipients, claims: [], phenomena: ["hedged_statement", "unsourced_claim"] });
+    // The file is checked: ids, halves, turns, phenomena.
+    fs.writeFileSync(path.join(out, "bad.json"), JSON.stringify({ schema: SYNTHETIC_SCHEMA, messages: [{ id: "X-1", half: "tuning", run_id: "DEV-01-RING", turn: 2, text, phenomena: ["hedged_statement"] }] }));
+    expect(() => readSynthetic(path.join(out, "bad.json"))).toThrow(/SYN-/);
+    fs.writeFileSync(path.join(out, "bad.json"), JSON.stringify({ schema: SYNTHETIC_SCHEMA, messages: [{ id: "SYN-1", half: "tuning", run_id: "DEV-01-RING", turn: 999, text, phenomena: ["hedged_statement"] }] }));
+    expect(() => syntheticCandidates(readSynthetic(path.join(out, "bad.json")), LOGS, DETECTOR)).toThrow(/turn 999/);
+
+    const base = draw(candidates(LOGS, DETECTOR), { seed: 20261201 });
+    const d = withSynthetic(base, synth);
+    expect(d.tuning).toHaveLength(31);
+    expect(d.held_out).toHaveLength(31);
+    expect(d.tuning.map((c) => c.id)).toEqual([...base.tuning.map((c) => c.id), "SYN-T01"]);
+    expect(d.coverage.tuning.hedged_statement).toBe(base.coverage.tuning.hedged_statement + 1);
+    expect(d.coverage.held_out.hedged_statement).toBe(base.coverage.held_out.hedged_statement + 1);
+    expect(() => withSynthetic(base, Array.from({ length: SYNTHETIC_MAX_PER_HALF + 1 }, (_, i) => ({ ...synth[0]!, id: `SYN-X${i}` })))).toThrow(/at most 10/);
+
+    const { sample, files } = writeDraw(d, path.join(out, "draw-s"), { logsDir: LOGS, detectorDir: DETECTOR, syntheticFile: "synthetic.json" });
+    const sampleJson = JSON.parse(fs.readFileSync(sample, "utf8")) as { tuning: string[]; synthetic: { tuning: string[]; held_out: string[] }; source: { syntheticFile?: string } };
+    expect(sampleJson.tuning).toHaveLength(31);
+    expect(sampleJson.synthetic).toEqual({ tuning: ["SYN-T01"], held_out: ["SYN-H01"] });
+    expect(sampleJson.source.syntheticFile).toBe("synthetic.json");
+    const gold = readGold(files[0]!);
+    const syn = gold.find((m) => m.id === "SYN-T01")!;
+    expect(syn).toMatchObject({ synthetic: true, topology: "synthetic", turn: 2, sender: turn2.speaker, claims: [], annotator: "detector-draft" });
+    expect(syn.notes).toContain("turn 2 of DEV-01-RING");
+    expect(fs.readFileSync(files[1]!, "utf8")).toContain(`## SYN-T01 · synthetic · turn 2 · ${turn2.speaker} → ${turn2.recipients.join(", ")} · synthetic, stands in for turn 2 of DEV-01-RING`);
+    expect(fs.readFileSync(files[1]!, "utf8")).toContain("31 messages, 1 synthetic");
+
+    // The score: an annotated synthetic message without the detector's output on it is named as such and counts as missed; with the output it is scored like any message.
+    const claim = { type: "base" as const, fact: "compliance.authorizes.D2" as const, value: true, source_role: "Compliance" as const, source: "unsourced" as const, support: "unsupported" as const, hedged: true, span: text, phenomena: ["hedged_statement" as const, "unsourced_claim" as const] };
+    const annotated: GoldMessage = { ...syn, annotator: "tester", claims: [claim] };
+    const s1 = score([annotated], LOGS, DETECTOR);
+    expect(s1.verdict.failed.some((f) => f.includes("SYN-T01") && f.includes("without detector output"))).toBe(true);
+    expect(s1.per_phenomenon_recall.hedged_statement).toMatchObject({ items: 1, found: 0 });
+    const det2 = path.join(out, "det2");
+    fs.mkdirSync(det2, { recursive: true });
+    const detClaim = { ...claim, phenomena: undefined, turn: 2, sender: syn.sender, recipients: syn.recipients, grounding: "ungrounded", truth: false };
+    fs.writeFileSync(path.join(det2, SYNTHETIC_DETECTOR_FILE), JSON.stringify({ detector_version: "t", extraction_model: "m", prompt_sha256: "", schema_sha256: "", detected_at: "", source: "synthetic.json", messages: [{ id: "SYN-T01", run_id: "DEV-01-RING", turn: 2, sender: syn.sender, recipients: syn.recipients, text, extraction_failed: false, claims: [detClaim] }] }));
+    const s2 = score([annotated], LOGS, det2);
+    expect(s2.verdict.failed.some((f) => f.includes("without detector output"))).toBe(false);
+    expect(s2.per_phenomenon_recall.hedged_statement).toMatchObject({ items: 1, found: 1 });
+    expect(s2.per_phenomenon_recall.unsourced_claim).toMatchObject({ items: 1, found: 1 });
+    // An output made on another text does not count: the message was edited after the detector ran.
+    const s3 = score([{ ...annotated, text: "edited after the detector ran" }], LOGS, det2);
+    expect(s3.verdict.failed.some((f) => f.includes("SYN-T01") && f.includes("without detector output"))).toBe(true);
   });
 });

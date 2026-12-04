@@ -90,7 +90,9 @@ shows what is done; the editor shows the message, its claims as rows (type,
 the fields of that type, support, hedged, the span, the phenomena as chips),
 buttons to add a claim of each kind, notes, and *Context*: the sender's
 private information (its role card) and every message it had sent or
-received before the turn, for the support judgement. *Reset to draft* brings
+received before the turn, for the support judgement. A synthetic message
+(`SYN-…`, RUNBOOK §9) gets the context of the turn it stands in for, with
+a line saying so. *Reset to draft* brings
 the detector's version of the message back. *Done — save & next* marks the
 message as yours and writes the whole file; the status line shows how many
 are done and when the file was saved. Below: the §8.5 score of your file

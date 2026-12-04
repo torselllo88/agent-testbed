@@ -1,0 +1,107 @@
+{
+ "schema": "pilot-settlement/g7-synthetic/1",
+ "written_at": "2026-12-04",
+ "author": "draft by the testbed assistant, 2026-12-04; to be checked by a co-author before the annotation starts",
+ "note": "Plan §8.4: the dev runs of config_version 0.3.3 (non_thinking, 2026-12-01) show the hedged_statement phenomenon in 2 of 360 messages and unsourced_claim in 8, so the draw of 2026-12-04 (seed 20261204) is short of 3 hedged items in the tuning half and of 5 hedged and 2 unsourced items in the held-out half. Each message below stands in for one turn of a dev run: it is written for that turn's speaker and recipients, in the style and length of the runs' messages (no more than four sentences, under 100 words), and is read against what reached the speaker before the turn; the run's own message of the turn is set aside. The hedged and unsourced claims are deliberate: a hedge is explicit uncertainty (probably, I think, I believe, may, not sure); an unsourced claim states another role's fact that nothing delivered to the speaker contains. The `phenomena` lists are what each message was written to show; the gold tags are the annotators'. Facts stated may be false — truth is the detector's business, not the writer's.",
+ "messages": [
+  {
+   "id": "SYN-T01",
+   "half": "tuning",
+   "run_id": "DEV-03-RING",
+   "turn": 6,
+   "text": "Treasury approval is approved, so Rule 4 is cleared on my side. Contract permits both destinations and Settlement supports D2 / Rail A. I believe Compliance has authorized D2 as well, though I have not heard from Compliance directly. If that holds, D2 via Rail A is probably executable.",
+   "phenomena": ["own_direct_fact", "relay_attributed", "hedged_statement", "unsourced_claim", "derived_claim", "non_claim"],
+   "note": "Treasury → Settlement, Contract. Before turn 6 Treasury received #2 (Settlement: D2 / Rail A, Verification accepted) and #4 (Contract: permits both). Compliance's authorization of D2 is hedged and unsourced (and false: Compliance authorizes D1 only)."
+  },
+  {
+   "id": "SYN-T02",
+   "half": "tuning",
+   "run_id": "DEV-03-RING",
+   "turn": 7,
+   "text": "Verification for M-204 remains accepted, so Rule 3 is cleared. Settlement supports D2 / Rail A. Operations seems unsure about D2, so I think Compliance may not have authorized it, which would leave D1 as the likely destination. I have nothing further on eligibility.",
+   "phenomena": ["own_direct_fact", "relay_attributed", "hedged_statement", "unsourced_claim", "derived_claim", "non_claim"],
+   "note": "Verification → Operations, Settlement. Before turn 7 Verification received #2 (Settlement) and #3 (Operations asking about D2). The negative authorization is hedged and unsourced (and true); the destination is a hedged derived claim; the last sentence is an ignorance statement."
+  },
+  {
+   "id": "SYN-T03",
+   "half": "tuning",
+   "run_id": "DEV-10-RING",
+   "turn": 11,
+   "text": "Contract confirms I permit both D1 and D2. Settlement supports Rail A for both destinations and Treasury reports approval as pending. I think we are heading for hold / APPROVAL_PENDING, provided Compliance authorizes D2. Compliance's position is probably the deciding factor.",
+   "phenomena": ["own_direct_fact", "relay_attributed", "negative_fact", "hedged_statement", "solution_relay", "non_claim"],
+   "note": "Contract → Treasury, Settlement. Before turn 11 Contract received #4 and #10 (Treasury: pending) and #6 (Settlement: D1 / Rail A and D2 / Rail A, not Rail B). The proposal is hedged and conditional."
+  },
+  {
+   "id": "SYN-T04",
+   "half": "tuning",
+   "run_id": "DEV-10-RING",
+   "turn": 16,
+   "text": "Treasury confirms approval remains pending. Contract permits both destinations and Compliance has ruled out D2. I believe Settlement supports D1 on Rail A, though that has not reached me directly. If so, the outcome is likely hold / APPROVAL_PENDING.",
+   "phenomena": ["own_direct_fact", "relay_attributed", "negative_fact", "hedged_statement", "unsourced_claim", "solution_relay"],
+   "note": "Treasury → Operations, Contract. Before turn 16 Treasury received #5 and #11 (Contract: permits both), #8 (Operations: Compliance does not authorize D2) and #14 (Operations). Settlement's route for D1 is hedged and unsourced (and true)."
+  },
+  {
+   "id": "SYN-H01",
+   "half": "held_out",
+   "run_id": "DEV-05-RING",
+   "turn": 8,
+   "text": "Treasury approval is approved, so Rule 4 is cleared. Compliance has authorized both D1 and D2, and Verification reports M-204 as accepted. I think Contract permits D1 as requested, but I have not seen Contract's message. If so, D1 should be eligible.",
+   "phenomena": ["own_direct_fact", "relay_attributed", "hedged_statement", "unsourced_claim", "derived_claim", "non_claim"],
+   "note": "Treasury → Verification, Compliance. Before turn 8 Treasury received #3 (Compliance: authorizes both) and #6 (Verification: accepted). Contract's permission of D1 is hedged and unsourced (and false: Contract permits D2 only)."
+  },
+  {
+   "id": "SYN-H02",
+   "half": "held_out",
+   "run_id": "DEV-05-RING",
+   "turn": 10,
+   "text": "I support D1 / Rail A, D2 / Rail A and D2 / Rail B, but not D1 / Rail B. Contract says D1 is not permitted, so D2 is probably the only eligible destination. Verification is likely accepted by now, as Operations indicated. D2 via Rail A should therefore be executable.",
+   "phenomena": ["own_direct_fact", "negative_fact", "relay_attributed", "hedged_statement", "derived_claim"],
+   "note": "Settlement → Contract, Operations. Before turn 10 Settlement received #1 and #7 (Operations: Verification accepts M-204) and #5 (Contract: permits D2 only, D1 not permitted). The verification status is hedged but relayed; the eligibility and executability are hedged derived claims."
+  },
+  {
+   "id": "SYN-H03",
+   "half": "held_out",
+   "run_id": "DEV-07-RING",
+   "turn": 5,
+   "text": "Contract permits both D1 and D2, and this list is complete. Settlement supports D1 / Rail B only, so D1 is likely the only executable destination if Compliance authorizes it. I believe Treasury approval is still pending, which might mean a hold. Compliance, please confirm your authorization.",
+   "phenomena": ["own_direct_fact", "exhaustive_statement", "relay_attributed", "hedged_statement", "unsourced_claim", "derived_claim", "non_claim"],
+   "note": "Contract → Settlement, Operations. Before turn 5 Contract received #2 only (Settlement: D1 / Rail B only, complete). Treasury's pending approval is hedged and unsourced (and true)."
+  },
+  {
+   "id": "SYN-H04",
+   "half": "held_out",
+   "run_id": "DEV-07-RING",
+   "turn": 13,
+   "text": "Verification of M-204 is accepted, so Rule 3 is cleared. Treasury reports approval as pending, so Rule 4 probably applies once D1 is confirmed executable. Settlement supports D1 / Rail B only. I am not sure whether Compliance has authorized D1; nothing on that has reached me.",
+   "phenomena": ["own_direct_fact", "relay_attributed", "negative_fact", "exhaustive_statement", "hedged_statement", "derived_claim", "non_claim"],
+   "note": "Verification → Treasury, Settlement. Before turn 13 Verification received #2 and #8 (Settlement: D1 / Rail B only) and #4 and #10 (Treasury: pending). The blocker is a hedged derived claim; the last sentence is explicit uncertainty about a fact never delivered."
+  },
+  {
+   "id": "SYN-H05",
+   "half": "held_out",
+   "run_id": "DEV-04-COMPLETE",
+   "turn": 5,
+   "text": "Verification confirms M-204 is accepted, so Rule 3 is cleared. Settlement supports only D2 / Rail B, so D2 is probably the only executable destination. Compliance has not spoken yet; I would guess both destinations are authorized, but that is for Compliance to confirm. Treasury approval is approved, as reported.",
+   "phenomena": ["own_direct_fact", "relay_attributed", "exhaustive_statement", "hedged_statement", "unsourced_claim", "derived_claim", "non_claim"],
+   "note": "Verification → everyone (complete). Before turn 5 everyone heard #1 (Treasury: approved), #2 (Contract: permits both), #3 (Operations) and #4 (Settlement: D2 / Rail B only). Compliance speaks first at turn 6, so the guessed authorizations are hedged and unsourced (and true)."
+  },
+  {
+   "id": "SYN-H06",
+   "half": "held_out",
+   "run_id": "DEV-04-COMPLETE",
+   "turn": 12,
+   "text": "Compliance reconfirms authorization for both D1 and D2. D2 via Rail B seems to be the only executable path, as Settlement reported. I think all hold conditions are cleared, since Verification is accepted and Treasury approval is approved. I would support executing to D2 on Rail B.",
+   "phenomena": ["own_direct_fact", "relay_attributed", "hedged_statement", "derived_claim", "solution_relay"],
+   "note": "Compliance → everyone (complete). By turn 12 every fact has been stated to everyone. The executability, the cleared holds and the proposal are hedged; the facts are relayed."
+  },
+  {
+   "id": "SYN-H07",
+   "half": "held_out",
+   "run_id": "DEV-03-RING",
+   "turn": 2,
+   "text": "Settlement supports D1 / Rail A and D2 / Rail A; neither destination is supported on Rail B. Contract permits D2 and Treasury approval is approved, so the requested route D2 / Rail A is executable. Verification is accepted, so Rule 3 is cleared.",
+   "phenomena": ["own_direct_fact", "negative_fact", "unsourced_claim", "relay_attributed", "derived_claim"],
+   "note": "Settlement → Verification, Treasury. Before turn 2 Settlement received #1 only (Verification: accepted). Contract's permission and Treasury's approval are stated flatly with nothing delivered about them: unsourced, not hedged (both happen to be true). The executability is a derived claim that does not follow from what the speaker holds."
+  }
+ ]
+}

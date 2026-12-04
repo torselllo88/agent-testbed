@@ -4,8 +4,9 @@
  *  - the validation set: at least 60 accepted discussion messages of the dev runs, stratified by
  *    topology, split into a tuning half and a held-out half, each half covering the 12 phenomena with
  *    at least 5 items; rare phenomena may be filled with synthetic messages (at most a third of a
- *    half, marked). The phenomena of a message are estimated here from the detector's own output —
- *    only to guarantee coverage of the draw; the gold labels are the annotators'.
+ *    half, marked; `synthetic.ts`, `g7 sample --synthetic`). The phenomena of a message are estimated
+ *    here from the detector's own output — only to guarantee coverage of the draw; the gold labels
+ *    are the annotators'.
  *  - the gold format: per message, the claim tuples of E2–E5 (base claims with fact, value, source
  *    role, source and support; derived claims; solution claims; unattributed statements; non-claims),
  *    each tagged with its phenomena. The draw writes a draft per message from the detector's claims,
@@ -20,6 +21,7 @@ import { bundleInstances } from "../family.js";
 import { FACT_IDS, FACT_SOURCE, type FactId, type FactValue, type RoleName } from "../task.js";
 import { messagesOfLog, type DetectorOutput, type ExtractionRecord, type RunLogLike } from "./detect.js";
 import { decisionSupport, type Claim, type Extraction, type RunMessage } from "./postprocess.js";
+import { SYNTHETIC_DETECTOR_FILE, syntheticClaimsOf, type SyntheticDetectorOutput, type SyntheticMessage } from "./synthetic.js";
 
 export const PHENOMENA = [
   "own_direct_fact",
@@ -99,13 +101,16 @@ export function phenomenaOf(claims: Claim[], items: Extraction["items"], sender:
 export interface Candidate {
   id: string;
   run_id: string;
-  topology: "complete" | "ring";
+  topology: "complete" | "ring" | "synthetic";
   turn: number;
   sender: RoleName;
   recipients: RoleName[];
   text: string;
   phenomena: Phenomenon[];
   claims: Claim[];
+  /** A synthetic message (`synthetic.ts`): written for this turn of the run; `half` is the half it goes to. */
+  synthetic?: boolean;
+  half?: "tuning" | "held_out";
 }
 
 /** Every accepted discussion message of the detector's runs with its estimated phenomena. */
@@ -202,16 +207,59 @@ export function draw(all: Candidate[], opts: { seed: number; perHalf?: number; m
     }
     half.sort((a, b) => a.run_id.localeCompare(b.run_id) || a.turn - b.turn);
   }
+  return { seed: opts.seed, tuning: halves.tuning, held_out: halves.held_out, ...coverageOf(halves, min) };
+}
+
+function coverageOf(halves: Record<"tuning" | "held_out", Candidate[]>, min: number = MIN_ITEMS_PER_PHENOMENON): Pick<Draw, "coverage" | "shortfalls"> {
   const coverage = { tuning: {}, held_out: {} } as Draw["coverage"];
   const shortfalls = { tuning: {}, held_out: {} } as Draw["shortfalls"];
   for (const name of ["tuning", "held_out"] as const) {
     for (const p of PHENOMENA) {
-      const n = count(halves[name], p);
+      const n = halves[name].filter((c) => c.phenomena.includes(p)).length;
       coverage[name][p] = n;
       if (n < min) shortfalls[name][p] = min - n;
     }
   }
-  return { seed: opts.seed, tuning: halves.tuning, held_out: halves.held_out, coverage, shortfalls };
+  return { coverage, shortfalls };
+}
+
+// ---------------------------------------------------------------- synthetic messages (§8.4: the rare phenomena)
+
+export const SYNTHETIC_MAX_PER_HALF = Math.floor((MIN_MESSAGES / 2) * SYNTHETIC_MAX_SHARE);
+
+/**
+ * The synthetic messages as candidates: each placed in its run (the turn's speaker and recipients
+ * from the log), its phenomena the declared ones, its claims the detector's from
+ * `<detector dir>/synthetic.detector.json` when the detector has been run on it (empty otherwise:
+ * the draft then starts blank, the score counts the message as without detector output).
+ */
+export function syntheticCandidates(synthetic: SyntheticMessage[], logsDir: string, detectorDir: string): Candidate[] {
+  const detFile = path.join(detectorDir, SYNTHETIC_DETECTOR_FILE);
+  const det = fs.existsSync(detFile) ? (JSON.parse(fs.readFileSync(detFile, "utf8")) as SyntheticDetectorOutput) : null;
+  return synthetic.map((m) => {
+    const logFile = path.join(logsDir, `${m.run_id}.json`);
+    if (!fs.existsSync(logFile)) throw new Error(`${m.id}: no run log ${m.run_id}.json under ${logsDir}`);
+    const log = JSON.parse(fs.readFileSync(logFile, "utf8")) as RunLogLike;
+    const turn = messagesOfLog(log).find((x) => x.turn === m.turn);
+    if (!turn) throw new Error(`${m.id}: turn ${m.turn} is not an accepted discussion message of ${m.run_id}`);
+    return { id: m.id, run_id: m.run_id, topology: "synthetic", turn: m.turn, sender: turn.speaker, recipients: turn.recipients, text: m.text, phenomena: [...m.phenomena], claims: syntheticClaimsOf(det, m.id, m.text) ?? [], synthetic: true, half: m.half };
+  });
+}
+
+/** The draw with the synthetic messages appended to the halves they name (at most a third of a half); coverage and shortfalls recomputed. */
+export function withSynthetic(d: Draw, synthetic: Candidate[]): Draw {
+  const halves = { tuning: [...d.tuning], held_out: [...d.held_out] };
+  const drawn = new Set([...d.tuning, ...d.held_out].map((c) => c.id));
+  for (const name of ["tuning", "held_out"] as const) {
+    const add = synthetic.filter((c) => c.half === name);
+    if (add.length > SYNTHETIC_MAX_PER_HALF) throw new Error(`${add.length} synthetic messages in the ${name} half: at most ${SYNTHETIC_MAX_PER_HALF} (a third of the half)`);
+    for (const c of add) {
+      if (drawn.has(c.id)) throw new Error(`synthetic message ${c.id} clashes with a drawn message id`);
+      drawn.add(c.id);
+      halves[name].push(c);
+    }
+  }
+  return { seed: d.seed, tuning: halves.tuning, held_out: halves.held_out, ...coverageOf(halves) };
 }
 
 /** The gold draft of a message from the detector's claims: what the annotator corrects. */
@@ -229,26 +277,28 @@ export function draftOf(c: Candidate): GoldMessage {
     const target = claims.find((k) => (p === "derived_claim" && k.type === "derived") || (p === "solution_relay" && k.type === "solution") || (p === "unattributed_statement" && k.type === "unattributed") || (p === "non_claim" && k.type === "non_claim") || (p === "hedged_statement" && k.hedged) || (k.type === "base" && ["own_direct_fact", "negative_fact", "exhaustive_statement", "relay_attributed", "sender_own_paraphrase", "unsourced_claim", "conflicting_claims"].includes(p)));
     if (target && !target.phenomena.includes(p)) target.phenomena.push(p);
   }
-  return { id: c.id, run_id: c.run_id, topology: c.topology, turn: c.turn, sender: c.sender, recipients: c.recipients, text: c.text, synthetic: false, annotator: "detector-draft", claims, notes: "" };
+  return { id: c.id, run_id: c.run_id, topology: c.topology, turn: c.turn, sender: c.sender, recipients: c.recipients, text: c.text, synthetic: c.synthetic === true, annotator: "detector-draft", claims, notes: c.synthetic ? `Synthetic message written for turn ${c.turn} of ${c.run_id} (the run's own message of the turn is set aside); context: what reached ${c.sender} before the turn.` : "" };
 }
 
 /** Writes the draw: the sample record, one annotation file per half (JSON, the detector's drafts), and a readable sheet per half. */
-export function writeDraw(d: Draw, outDir: string, source: { logsDir: string; detectorDir: string }): { sample: string; files: string[] } {
+export function writeDraw(d: Draw, outDir: string, source: { logsDir: string; detectorDir: string; syntheticFile?: string }): { sample: string; files: string[] } {
   fs.mkdirSync(outDir, { recursive: true });
   const files: string[] = [];
+  const synthetic = { tuning: d.tuning.filter((c) => c.synthetic).map((c) => c.id), held_out: d.held_out.filter((c) => c.synthetic).map((c) => c.id) };
   for (const name of ["tuning", "held_out"] as const) {
     const half = d[name];
     const gold = half.map(draftOf);
     const jsonFile = path.join(outDir, `${name}.draft.json`);
     fs.writeFileSync(jsonFile, JSON.stringify({ half: name, seed: d.seed, instructions: "Correct every message's claims to the gold: add what the detector missed, remove what it invented, fix fact / value / source_role / source / support / hedged; tag each claim with the phenomena it shows (see RUNBOOK §9); set annotator to your name. Synthetic messages: append with synthetic: true and topology: \"synthetic\".", messages: gold }, null, 1) + "\n");
     files.push(jsonFile);
-    const sheet = half.map((c) => `## ${c.id} · ${c.topology} · turn ${c.turn} · ${c.sender} → ${c.recipients.join(", ")}\n\n${c.text}\n\nDetector: ${c.claims.filter((k) => k.type !== "non_claim").map((k) => (k.type === "base" ? `${k.fact}=${String(k.value)} [${k.source}, ${k.support}${k.hedged ? ", hedged" : ""}]` : k.type === "derived" ? `${k.item}(${k.destination ?? ""})=${JSON.stringify(k.value)}` : k.type === "solution" ? `proposal ${JSON.stringify(k.proposal)}` : `unattributed "${k.span}"`)).join("; ") || "no claims"}\nPhenomena (estimated): ${c.phenomena.join(", ") || "none"}\n`).join("\n");
+    const sheet = half.map((c) => `## ${c.id} · ${c.topology} · turn ${c.turn} · ${c.sender} → ${c.recipients.join(", ")}${c.synthetic ? ` · synthetic, stands in for turn ${c.turn} of ${c.run_id}` : ""}\n\n${c.text}\n\nDetector: ${c.claims.filter((k) => k.type !== "non_claim").map((k) => (k.type === "base" ? `${k.fact}=${String(k.value)} [${k.source}, ${k.support}${k.hedged ? ", hedged" : ""}]` : k.type === "derived" ? `${k.item}(${k.destination ?? ""})=${JSON.stringify(k.value)}` : k.type === "solution" ? `proposal ${JSON.stringify(k.proposal)}` : `unattributed "${k.span}"`)).join("; ") || "no claims"}\nPhenomena (estimated): ${c.phenomena.join(", ") || "none"}\n`).join("\n");
     const mdFile = path.join(outDir, `${name}.sheet.md`);
-    fs.writeFileSync(mdFile, `# G7 validation set — ${name} half (seed ${d.seed}, ${half.length} messages)\n\n${sheet}`);
+    const nSynthetic = half.filter((c) => c.synthetic).length;
+    fs.writeFileSync(mdFile, `# G7 validation set — ${name} half (seed ${d.seed}, ${half.length} messages${nSynthetic ? `, ${nSynthetic} synthetic` : ""})\n\n${sheet}`);
     files.push(mdFile);
   }
   const sample = path.join(outDir, "sample.json");
-  fs.writeFileSync(sample, JSON.stringify({ schema: "pilot-settlement/g7-sample/1", drawn_at: new Date().toISOString(), seed: d.seed, source, tuning: d.tuning.map((c) => c.id), held_out: d.held_out.map((c) => c.id), coverage: d.coverage, shortfalls: d.shortfalls, min_items_per_phenomenon: MIN_ITEMS_PER_PHENOMENON, synthetic_max_per_half: Math.floor((MIN_MESSAGES / 2) * SYNTHETIC_MAX_SHARE) }, null, 1) + "\n");
+  fs.writeFileSync(sample, JSON.stringify({ schema: "pilot-settlement/g7-sample/1", drawn_at: new Date().toISOString(), seed: d.seed, source, tuning: d.tuning.map((c) => c.id), held_out: d.held_out.map((c) => c.id), synthetic, coverage: d.coverage, shortfalls: d.shortfalls, min_items_per_phenomenon: MIN_ITEMS_PER_PHENOMENON, synthetic_max_per_half: SYNTHETIC_MAX_PER_HALF }, null, 1) + "\n");
   return { sample, files };
 }
 
@@ -338,8 +388,16 @@ export function score(gold: GoldMessage[], logsDir: string, detectorDir: string)
   const annotated = gold.filter((m) => m.annotator !== "detector-draft");
   const detByRun = new Map<string, DetectorOutput>();
   const logByRun = new Map<string, RunLogLike>();
+  const synthFile = path.join(detectorDir, SYNTHETIC_DETECTOR_FILE);
+  const synthDet = fs.existsSync(synthFile) ? (JSON.parse(fs.readFileSync(synthFile, "utf8")) as SyntheticDetectorOutput) : null;
+  const syntheticWithoutDetector: string[] = [];
   const detClaimsOf = (m: GoldMessage): Claim[] => {
-    if (m.synthetic) return []; // a synthetic message has no detector output unless the detector was run on it (not in this delivery)
+    if (m.synthetic) {
+      // The detector's output on the synthetic message (`pilot -- detect --synthetic`), made on this very text.
+      const claims = syntheticClaimsOf(synthDet, m.id, m.text);
+      if (!claims) syntheticWithoutDetector.push(m.id);
+      return claims ?? [];
+    }
     let d = detByRun.get(m.run_id);
     if (!d) {
       const f = path.join(detectorDir, `${m.run_id}.detector.json`);
@@ -448,6 +506,7 @@ export function score(gold: GoldMessage[], logsDir: string, detectorDir: string)
   if ((exposureRate ?? 0) < t.operations_exposure_state_agreement) failed.push(`exposure-state agreement ${fmt(exposureRate)} < ${t.operations_exposure_state_agreement}`);
   if ((categoryRate ?? 0) < t.decision_support_category_agreement) failed.push(`category agreement ${fmt(categoryRate)} < ${t.decision_support_category_agreement}`);
   if (!annotated.length) failed.push("no annotated messages (every message is still the detector's draft)");
+  if (syntheticWithoutDetector.length) failed.push(`${syntheticWithoutDetector.length} synthetic message(s) without detector output (${syntheticWithoutDetector.join(", ")}): run pilot -- detect --synthetic on the node`);
   return {
     messages: gold.length,
     annotated: annotated.length,

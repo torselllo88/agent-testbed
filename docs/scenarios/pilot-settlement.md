@@ -258,6 +258,18 @@ and the freeze verdict; `agreement` compares two annotators and lists the
 messages to adjudicate. The annotation format and the steps are in
 `RUNBOOK.md` §9.
 
+Phenomena the dev runs show fewer than 5 times per half are filled with
+synthetic messages (`detector/synthetic.ts`, plan §8.4, at most a third of
+a half): each stands in for one turn of a dev run — written for that
+turn's speaker and recipients, read against what reached the speaker
+before the turn, the run's own message of the turn set aside. `g7 sample
+--synthetic <file>` adds them to the half each names (ids `SYN-…`, marked
+`synthetic: true`); `detect --synthetic <file> --out <detector dir>` runs
+the detector on them in that context (the runs' cached extractions give
+the context) and writes `synthetic.detector.json`, which `score` reads —
+an annotated synthetic message without it counts as missed and is named
+in the verdict.
+
 `npm run pilot -- calibrate --base-url <url> --model <name> --out <file>
 [--worst-case] [--num-predict <n>]` is gate G2 against the real server (plan
 §4): the model record compared with the frozen one, every system prompt
@@ -304,6 +316,7 @@ itself is the unit test above.
 | `detector/postprocess.ts` | the port of `tools/exposure_postprocess.py` (E3–E6, plan §9) |
 | `detector/detect.ts` | the extraction (plan §8.2) and the detector runner (`npm run pilot -- detect`) |
 | `detector/validation.ts` | G7: the validation set's draw, the gold format, the §8.5 metrics, annotator agreement (`npm run pilot -- g7`) |
+| `detector/synthetic.ts` | G7: the synthetic messages for the rare phenomena (the file format, the detector's output on them) |
 | `freeze.ts` | the freeze record (`npm run pilot -- freeze`): config, manifest, `model/freeze.json`, `model/record.json` |
 | `record.ts` | the model record refreshed from a changed server (`npm run pilot -- record`): `model/show*.json`, `model/record.json`, the yaml's version lines |
 | `detector/annotationStore.ts` | the internal workbench's G7 annotation store (web UI `#/pilot/g7`, `TESTBED_WORKBENCH=1`): draws, annotators' files, context, score, agreement |

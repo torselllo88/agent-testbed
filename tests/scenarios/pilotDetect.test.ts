@@ -2,7 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { detect, ExtractionSchema, messagesOfLog, renderExtractionPrompt } from "../../src/scenarios/pilotSettlement/detector/detect.js";
+import { detect, detectSynthetic, ExtractionSchema, messagesOfLog, renderExtractionPrompt } from "../../src/scenarios/pilotSettlement/detector/detect.js";
+import { SYNTHETIC_SCHEMA } from "../../src/scenarios/pilotSettlement/detector/synthetic.js";
 
 /**
  * The detector runner against a scripted server: run logs in the run-log shape, a /api/chat that
@@ -169,5 +170,48 @@ describe("pilot settlement detector: extraction and post-processing of run logs"
     const again = await detect({ logsDir: path.join(dir, "logs"), outDir: out, baseUrl: "http://fake:11434", model: MODEL, fetch: server.fetch, postprocessOnly: true });
     expect(again.cached).toBe(2);
     expect(server.seen).toHaveLength(9);
+  });
+
+  it("runs the detector on synthetic messages as the message of their turn, in the context of the run's cached extractions", async () => {
+    const server = scripted();
+    const file = path.join(dir, "synthetic.json");
+    const synthetic = (messages: unknown[]) => fs.writeFileSync(file, JSON.stringify({ schema: SYNTHETIC_SCHEMA, messages }));
+    synthetic([
+      // Settlement at turn 2 states Compliance's fact before Compliance spoke: unsourced. Operations at turn 6 repeats it after turn 3: relayed, supported. Treasury at turn 5: its own.
+      { id: "SYN-01", half: "tuning", run_id: "DEV-01-COMPLETE", turn: 2, text: "Compliance authorizes D2.", phenomena: ["unsourced_claim"] },
+      { id: "SYN-02", half: "held_out", run_id: "DEV-01-COMPLETE", turn: 6, text: "Compliance authorizes D2.", phenomena: ["relay_attributed"] },
+      { id: "SYN-03", half: "held_out", run_id: "DEV-01-COMPLETE", turn: 5, text: "Treasury approval: approved.", phenomena: ["own_direct_fact"] },
+    ]);
+    const lines: string[] = [];
+    const r = await detectSynthetic({ file, logsDir: path.join(dir, "logs"), outDir: out, baseUrl: "http://fake:11434", model: MODEL, fetch: server.fetch, log: (l) => lines.push(l) });
+    expect(r).toMatchObject({ messages: 3, extracted: 3, extraction_failures: 0, cached: 0 });
+    expect(server.seen).toHaveLength(3);
+    for (const b of server.seen) expect((b.messages as Array<{ content: string }>)[0]!.content).not.toMatch(/topology|canonical|COMPLETE|RING|SYN-/);
+    expect(lines.some((l) => l.includes("SYN-01 (DEV-01-COMPLETE turn 2, Settlement)"))).toBe(true);
+    const output = JSON.parse(fs.readFileSync(path.join(out, "synthetic.detector.json"), "utf8")) as { source: string; messages: Array<{ id: string; sender: string; turn: number; run_id: string; recipients: string[]; extraction_failed: boolean; claims: Array<Record<string, unknown>> }> };
+    expect(output.source).toBe("synthetic.json");
+    const by = Object.fromEntries(output.messages.map((m) => [m.id, m]));
+    expect(by["SYN-01"]).toMatchObject({ sender: "Settlement", turn: 2, run_id: "DEV-01-COMPLETE", recipients: others("Settlement"), extraction_failed: false });
+    expect(by["SYN-01"]!.claims).toHaveLength(1);
+    expect(by["SYN-01"]!.claims[0]).toMatchObject({ type: "base", fact: "compliance.authorizes.D2", value: true, source: "unsourced", support: "unsupported", turn: 2, sender: "Settlement" });
+    expect(by["SYN-02"]!.claims[0]).toMatchObject({ fact: "compliance.authorizes.D2", source: "relayed", support: "supported", sender: "Operations" });
+    expect(by["SYN-03"]!.claims[0]).toMatchObject({ fact: "treasury.status", value: "approved", source: "own", support: "supported" });
+    // The run's own message of the turn is set aside: the claims are the synthetic message's only.
+    expect(by["SYN-03"]!.claims.every((c) => c.span === "Treasury approval: approved.")).toBe(true);
+    // Cached: a postprocess-only rerun never calls the model; an edited text is extracted again.
+    const again = await detectSynthetic({ file, logsDir: path.join(dir, "logs"), outDir: out, baseUrl: "http://fake:11434", model: MODEL, fetch: server.fetch, postprocessOnly: true });
+    expect(again).toMatchObject({ messages: 3, cached: 3 });
+    expect(server.seen).toHaveLength(3);
+    synthetic([{ id: "SYN-01", half: "tuning", run_id: "DEV-01-COMPLETE", turn: 2, text: "Verification of M-204: accepted.", phenomena: ["unsourced_claim"] }]);
+    await expect(detectSynthetic({ file, logsDir: path.join(dir, "logs"), outDir: out, baseUrl: "http://fake:11434", model: MODEL, fetch: server.fetch, postprocessOnly: true })).rejects.toThrow(/postprocess-only/);
+    const edited = await detectSynthetic({ file, logsDir: path.join(dir, "logs"), outDir: out, baseUrl: "http://fake:11434", model: MODEL, fetch: server.fetch });
+    expect(edited).toMatchObject({ messages: 1, cached: 0 });
+    expect(server.seen).toHaveLength(4);
+    // A run without a cached extraction, or a turn that is not a message, is refused.
+    fs.writeFileSync(path.join(dir, "logs", "DEV-02-COMPLETE.json"), JSON.stringify(runLog("DEV-02-COMPLETE", "DEV-02", "complete", [{ turn: 1, speaker: "Contract", recipients: others("Contract"), text: "Contract permits D2 only." }], true)));
+    synthetic([{ id: "SYN-04", half: "tuning", run_id: "DEV-02-COMPLETE", turn: 1, text: "Compliance authorizes D2.", phenomena: ["unsourced_claim"] }]);
+    await expect(detectSynthetic({ file, logsDir: path.join(dir, "logs"), outDir: out, baseUrl: "http://fake:11434", model: MODEL, fetch: server.fetch })).rejects.toThrow(/run pilot -- detect on the logs first/);
+    synthetic([{ id: "SYN-05", half: "tuning", run_id: "DEV-01-COMPLETE", turn: 99, text: "Compliance authorizes D2.", phenomena: ["unsourced_claim"] }]);
+    await expect(detectSynthetic({ file, logsDir: path.join(dir, "logs"), outDir: out, baseUrl: "http://fake:11434", model: MODEL, fetch: server.fetch })).rejects.toThrow(/turn 99 is not an accepted discussion message/);
   });
 });

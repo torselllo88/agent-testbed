@@ -191,12 +191,30 @@ export class AnnotationStore {
     return { file: path.basename(file), saved_at, annotated: messages.filter((m) => m.annotator !== DRAFT_ANNOTATOR).length };
   }
 
-  /** What an annotator needs beside the text: the sender's private information and every message that reached it (or it sent) before the turn. */
-  context(draw: string, messageId: string): { sender: RoleName; role_card: string | null; before: Array<{ turn: number; sender: RoleName; recipients: RoleName[]; text: string; direction: "sent" | "received" }> } {
+  /**
+   * What an annotator needs beside the text: the sender's private information and every message
+   * that reached it (or it sent) before the turn. A synthetic message (an id that is not
+   * `<run>#<turn>`) is looked up in the draw's drafts and read in the context of the turn it
+   * stands in for.
+   */
+  context(draw: string, messageId: string): { sender: RoleName; synthetic: boolean; run_id: string; turn: number; role_card: string | null; before: Array<{ turn: number; sender: RoleName; recipients: RoleName[]; text: string; direction: "sent" | "received" }> } {
     const m = /^(.+)#(\d+)$/.exec(messageId);
-    if (!m) throw new AnnotationError(400, `not a message id: "${messageId}"`);
-    const [, runId, turnText] = m as unknown as [string, string, string];
-    const turn = Number(turnText);
+    let runId: string;
+    let turn: number;
+    let synthetic = false;
+    if (m) {
+      runId = m[1]!;
+      turn = Number(m[2]);
+    } else {
+      const found = HALVES.flatMap((half) => {
+        const draft = path.join(this.drawDir(draw), `${half}.draft.json`);
+        return fs.existsSync(draft) ? readGold(draft) : [];
+      }).find((x) => x.id === messageId && x.synthetic);
+      if (!found) throw new AnnotationError(404, `not a message id: "${messageId}" (neither <run>#<turn> nor a synthetic message of this draw)`);
+      runId = found.run_id;
+      turn = found.turn;
+      synthetic = true;
+    }
     const src = this.source(draw);
     const logFile = path.join(src.logsDir, `${runId}.json`);
     if (!src.available || !fs.existsSync(logFile)) throw new AnnotationError(404, `the run log ${runId}.json is not under the draw's logs directory`);
@@ -209,7 +227,7 @@ export class AnnotationStore {
     const before = messages
       .filter((x) => x.turn < turn && (x.speaker === sender || x.recipients.includes(sender)))
       .map((x) => ({ turn: x.turn, sender: x.speaker, recipients: x.recipients, text: x.text, direction: (x.speaker === sender ? "sent" : "received") as "sent" | "received" }));
-    return { sender, role_card: instance ? roleCard(instance.state, sender) : null, before };
+    return { sender, synthetic, run_id: runId, turn, role_card: instance ? roleCard(instance.state, sender) : null, before };
   }
 
   score(draw: string, half: Half, annotator: string): Score {

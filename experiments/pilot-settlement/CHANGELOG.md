@@ -854,3 +854,45 @@ normal, no mid-run reload, no technical retry.
   which breaks the manifest's hashes and every line-by-line parse of the
   bundle (the manifest, the yaml, the records are written on the node with
   LF). The attribute pins LF in every checkout; the node is unaffected.
+
+## 2026-12-04 — G7: the detector on the frozen configuration's dev runs; the draw; synthetic messages
+
+- `detect` over `dev-nothink-2026-12-01` on pvgpu1 (output
+  `detector-nothink-2026-12-02`): 360 messages, 360 extracted, 0 failures;
+  781 fact items, 0 hedged (hedged share 0 %, spec issue S1 not raised);
+  claims: 949 base, 473 derived, 155 solution, 49 unattributed, 472
+  non-claims; sources: 514 own, 423 relayed, 12 unsourced. Categories:
+  complete 7 base_sufficient / 3 inconsistent; ring 2 base_sufficient /
+  1 inconsistent / 7 insufficient. Against the thinking logs of
+  2026-11-20 (1020 fact items, 3 hedged; ring 4 base_sufficient, 2
+  insufficient) the non_thinking messages carry fewer claims and the ring
+  leaves Operations without a sufficient set more often — consistent with
+  the two wrong ring outcomes of 2026-12-01.
+- The draw (`g7 sample`, seed 20261204, `pilot-logs-2/g7/draw-1`): 30 + 30
+  messages; every phenomenon ≥ 5 per half except `hedged_statement`
+  (tuning 2, held-out 0) and `unsourced_claim` (held-out 3). The whole
+  corpus has 2 hedged claims and 8 messages with an unsourced claim, so
+  no seed can fill them: synthetic messages (plan §8.4).
+- Synthetic messages: `experiments/pilot-settlement/g7/synthetic-2026-12-04.json`,
+  11 messages (tuning 4, held-out 7), each standing in for one turn of a
+  dev run (DEV-03-RING, DEV-04-COMPLETE, DEV-05-RING, DEV-07-RING,
+  DEV-10-RING): written for that turn's speaker and recipients, in the
+  runs' style and length, read against what reached the speaker before
+  the turn; the hedges and the unsourced facts are deliberate and noted
+  per message. Drafted by the testbed assistant, to be checked by a
+  co-author before the annotation. With them every phenomenon has ≥ 5
+  items per half (tuning 34 messages, held-out 37; hedged 6 / 6,
+  unsourced 8 / 7). Outside the bundle: the bundle is frozen.
+- Tooling: `detector/synthetic.ts` (file format, the detector's output on
+  synthetic messages); `g7 sample --synthetic <file>` (adds them to their
+  halves, copies the file into the draw, lists them in `sample.json`,
+  marks them in the sheets and the drafts' notes); `detect --synthetic
+  <file> --logs … --out <detector dir>` (extraction with the plan's
+  settings, cached under `extractions/synthetic.json`; post-processing as
+  the message of the turn with the run's cached extractions as context;
+  writes `synthetic.detector.json`); `score` reads that output and names
+  any annotated synthetic message without it; the annotation page's
+  context works for `SYN-…` ids. Tests: pilotValidation, pilotDetect,
+  g7Workbench.
+- To do on the node: `detect --synthetic` (RUNBOOK §9 step 1), then the
+  annotation: tuning half one annotator, held-out half two.

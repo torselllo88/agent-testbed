@@ -10,7 +10,7 @@
  *                        [--resume] [--max-excluded <n>] [--db <dir>]   (pilot: the 40 instances in the seed-20261121 order, max-excluded 4)
  *   npm run pilot -- determinism --logs <dev logs dir> --base-url <url> --model <name> --out <file> [--instance <id>] [--generation thinking|non_thinking]
  *   npm run pilot -- detect --logs <logs dir> --base-url <url> --model <name> --out <dir> [--runs <id,id,…>] [--postprocess-only]
- *   npm run pilot -- g7 sample --logs <dev logs dir> --detector <detector dir> --out <dir> [--seed <n>]
+ *   npm run pilot -- g7 sample --logs <dev logs dir> --detector <detector dir> --out <dir> [--seed <n>] [--synthetic <file>]
  *   npm run pilot -- g7 score --gold <annotated half.json> --logs <dev logs dir> --detector <detector dir> [--out <file>]
  *   npm run pilot -- g7 agreement --a <annotation.json> --b <annotation.json> [--out <file>]
  *   npm run pilot -- freeze --base-url <url> --model <name> --generation thinking|non_thinking [--config-version <v>] [--write]
@@ -56,8 +56,9 @@ import { BUNDLE_DIR } from "../scenarios/pilotSettlement/adapter.js";
 import { calibrate, writeCalibration } from "../scenarios/pilotSettlement/calibrate.js";
 import { pilotInstances, PilotStopped, runPairs } from "../scenarios/pilotSettlement/pairRunner.js";
 import { determinism, writeDeterminism } from "../scenarios/pilotSettlement/determinism.js";
-import { detect } from "../scenarios/pilotSettlement/detector/detect.js";
-import { agreement, candidates, draw, readGold, score, writeDraw } from "../scenarios/pilotSettlement/detector/validation.js";
+import { detect, detectSynthetic } from "../scenarios/pilotSettlement/detector/detect.js";
+import { readSynthetic } from "../scenarios/pilotSettlement/detector/synthetic.js";
+import { agreement, candidates, draw, readGold, score, syntheticCandidates, withSynthetic, writeDraw } from "../scenarios/pilotSettlement/detector/validation.js";
 import { freeze } from "../scenarios/pilotSettlement/freeze.js";
 import { refreshRecord } from "../scenarios/pilotSettlement/record.js";
 import { ExperimentService } from "../experiment/service.js";
@@ -91,6 +92,7 @@ const { positionals, values } = parseArgs({
     runs: { type: "string" },
     "postprocess-only": { type: "boolean", default: false },
     detector: { type: "string" },
+    synthetic: { type: "string" },
     seed: { type: "string" },
     gold: { type: "string" },
     a: { type: "string" },
@@ -109,7 +111,8 @@ const usage = (): never => {
       "  npm run pilot -- pairs --instances dev|pilot|<id,id,...> --endpoint <name> --base-url <url> --model <name> --out <dir> [--kind discussion|controls] [--generation thinking|non_thinking] [--replicate <n>] [--first alternating|complete|ring] [--resume] [--max-excluded <n>] [--db <dir>]\n" +
       "  npm run pilot -- determinism --logs <dev logs dir> --base-url <url> --model <name> --out <file> [--instance <id>]\n" +
       "  npm run pilot -- detect --logs <logs dir> --base-url <url> --model <name> --out <dir> [--runs <id,id,...>] [--postprocess-only]\n" +
-      "  npm run pilot -- g7 sample --logs <dev logs dir> --detector <detector dir> --out <dir> [--seed <n>]\n" +
+      "  npm run pilot -- detect --synthetic <file> --logs <dev logs dir> --base-url <url> --model <name> --out <detector dir> [--postprocess-only]\n" +
+      "  npm run pilot -- g7 sample --logs <dev logs dir> --detector <detector dir> --out <dir> [--seed <n>] [--synthetic <file>]\n" +
       "  npm run pilot -- g7 score --gold <annotated half.json> --logs <dev logs dir> --detector <detector dir> [--out <file>]\n" +
       "  npm run pilot -- g7 agreement --a <annotation.json> --b <annotation.json> [--out <file>]\n" +
       "  npm run pilot -- freeze --base-url <url> --model <name> --generation thinking|non_thinking [--config-version <v>] [--write]\n" +
@@ -156,12 +159,21 @@ switch (positionals[0]) {
       const seed = values.seed !== undefined ? Number(values.seed) : 20261201;
       if (!Number.isInteger(seed) || seed < 0) usage();
       const all = candidates(path.resolve(values.logs!), path.resolve(values.detector!));
-      const d = draw(all, { seed });
+      let d = draw(all, { seed });
+      // The synthetic messages (§8.4) go on top of the drawn 30 per half, each to the half it names.
+      const synthetic = values.synthetic ? syntheticCandidates(readSynthetic(path.resolve(values.synthetic)), path.resolve(values.logs!), path.resolve(values.detector!)) : [];
+      if (synthetic.length) d = withSynthetic(d, synthetic);
       // The source directories are recorded relative to the draw directory: the draw moves with the logs folder, and no machine's path ends up in the file.
       const outDir = path.resolve(values.out!);
       const rel = (p: string) => path.relative(outDir, path.resolve(p)).split(path.sep).join("/") || ".";
-      const { sample, files } = writeDraw(d, outDir, { logsDir: rel(values.logs!), detectorDir: rel(values.detector!) });
-      console.log(`${all.length} candidate messages; tuning ${d.tuning.length}, held-out ${d.held_out.length} (seed ${seed})`);
+      if (values.synthetic) {
+        fs.mkdirSync(outDir, { recursive: true });
+        fs.copyFileSync(path.resolve(values.synthetic), path.join(outDir, "synthetic.json")); // the draw carries its synthetic messages
+      }
+      const { sample, files } = writeDraw(d, outDir, { logsDir: rel(values.logs!), detectorDir: rel(values.detector!), ...(values.synthetic ? { syntheticFile: "synthetic.json" } : {}) });
+      const withoutDetector = synthetic.filter((c) => !c.claims.length).map((c) => c.id);
+      console.log(`${all.length} candidate messages; tuning ${d.tuning.length}, held-out ${d.held_out.length} (seed ${seed}${synthetic.length ? `; ${synthetic.length} synthetic` : ""})`);
+      if (withoutDetector.length) console.log(`  synthetic messages without detector output (blank drafts; the score needs pilot -- detect --synthetic): ${withoutDetector.join(", ")}`);
       for (const half of ["tuning", "held_out"] as const) {
         console.log(`${half}: ${Object.entries(d.coverage[half]).map(([p, n]) => `${p} ${n}`).join(", ")}`);
         const short = Object.entries(d.shortfalls[half]);
@@ -193,6 +205,18 @@ switch (positionals[0]) {
   }
   case "detect": {
     if (!values.logs || !values["base-url"] || !values.model || !values.out) usage();
+    if (values.synthetic) {
+      detectSynthetic({ file: path.resolve(values.synthetic), logsDir: path.resolve(values.logs!), outDir: path.resolve(values.out!), baseUrl: values["base-url"]!, model: values.model!, postprocessOnly: values["postprocess-only"], log: (line) => console.error(line) })
+        .then((r) => {
+          console.log(`detector on ${r.messages} synthetic message(s): ${r.extracted} extracted (${r.cached} from cache), ${r.extraction_failures} failure(s); written: ${r.file}`);
+          process.exit(r.extraction_failures ? 1 : 0);
+        })
+        .catch((err) => {
+          console.error(`detect --synthetic failed: ${err instanceof Error ? err.message : String(err)}`);
+          process.exit(1);
+        });
+      break;
+    }
     const runs = values.runs ? values.runs.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
     detect({ logsDir: path.resolve(values.logs!), outDir: path.resolve(values.out!), baseUrl: values["base-url"]!, model: values.model!, runs, postprocessOnly: values["postprocess-only"], log: (line) => console.error(line) })
       .then((summary) => {
